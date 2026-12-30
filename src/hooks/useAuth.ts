@@ -150,33 +150,22 @@ export function useAuth() {
     };
   }, [fetchProfileAndRole]);
 
-  const signIn = async (username: string, password: string, role?: 'admin' | 'operator') => {
+  const signIn = async (username: string, password: string) => {
     loginVerificationPending = true;
     heldSessionDuringVerification = null;
     try {
-      // Look up email by username using RPC
+      // Look up email by username using RPC (100% preserved existing logic)
       const { data: email, error: rpcError } = await supabase.rpc('get_email_by_username' as any, { _username: username });
 
       const loginEmail = !rpcError && email ? (email as string) : username;
       const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
       if (error || !data.user) return error;
-      if (!role) {
-        // Tanpa peran terpilih: jangan biarkan sesi tanpa verifikasi peran.
-        await supabase.auth.signOut();
-        return { message: 'ROLE_REQUIRED', status: 400 } as any;
-      }
 
-      // Verify selected role against existing user_roles
+      // Deteksi peran pengguna secara otomatis dari tabel user_roles di database
       const { data: roles } = await supabase.from('user_roles').select('role').eq('user_id', data.user.id);
       const isAdminUser = (roles || []).some((r: any) => r.role === 'admin');
-      const matches = role === 'admin' ? isAdminUser : !isAdminUser;
-      if (!matches) {
-        // Peran tidak cocok: bersihkan sesi yang baru terbentuk, tanpa navigasi.
-        await supabase.auth.signOut();
-        return { message: 'ROLE_MISMATCH', status: 403, actualRole: isAdminUser ? 'admin' : 'operator' } as any;
-      }
 
-      // Verifikasi lolos — rilis gerbang lalu terapkan sesi (navigasi satu kali).
+      // Rilis gerbang lalu terapkan sesi (navigasi satu kali ke dashboard sesuai peran).
       loginVerificationPending = false;
       let session = heldSessionDuringVerification;
       heldSessionDuringVerification = null;

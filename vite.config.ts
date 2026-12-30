@@ -6,9 +6,9 @@ import { componentTagger } from "lovable-tagger";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
-    host: true,
+    host: "0.0.0.0",
     allowedHosts: true,
-    port: 8080,
+    port: 3000,
     hmr: {
       overlay: false,
     },

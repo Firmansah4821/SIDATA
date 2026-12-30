@@ -54,7 +54,10 @@ const h = vi.hoisted(() => {
   return { state, supabase };
 });
 
-vi.mock('@/integrations/supabase/client', () => ({ supabase: h.supabase }));
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: h.supabase,
+  isSupabaseConfigured: false,
+}));
 
 const resetState = () => {
   h.state.listeners.length = 0;
@@ -70,58 +73,43 @@ const resetState = () => {
 };
 
 // ── Halaman login (AuthPage) ─────────────────────────────────────────────
-describe('AuthPage — validasi & pesan', () => {
-  const fillForm = (container: HTMLElement, role?: string) => {
+describe('AuthPage — tampilan split-screen, validasi & pesan', () => {
+  const fillForm = (container: HTMLElement) => {
     fireEvent.change(container.querySelector('#login-username')!, { target: { value: 'bima' } });
     fireEvent.change(container.querySelector('#login-password')!, { target: { value: 'rahasia123' } });
-    if (role) fireEvent.change(container.querySelector('#login-role')!, { target: { value: role } });
   };
 
-  it('dropdown role default placeholder "Silakan pilih peran" dengan pilihan Admin & Petugas', () => {
+  it('tidak menampilkan dropdown pilih peran dan menampilkan elemen split-screen ATR/BPN', () => {
     const { container } = render(<AuthPage onSignIn={vi.fn()} />);
-    const select = container.querySelector('#login-role') as HTMLSelectElement;
-    expect(select.value).toBe('');
-    expect(select).toHaveTextContent('Silakan pilih peran');
-    const labels = Array.from(select.options).map(o => o.textContent?.trim());
-    expect(labels).toContain('Admin');
-    expect(labels).toContain('Petugas');
+    expect(container.querySelector('#login-role')).toBeNull();
+    expect(screen.getByText('Selamat Datang')).toBeInTheDocument();
+    expect(screen.getByText('SIDATA')).toBeInTheDocument();
+    expect(screen.getByText('Masuk Cepat (Operator)')).toBeInTheDocument();
   });
 
-  it('submit tanpa memilih peran menampilkan "Silakan pilih peran dulu" tanpa memanggil autentikasi', async () => {
+  it('submit kredensial memanggil onSignIn tanpa parameter peran manual', async () => {
     const onSignIn = vi.fn().mockResolvedValue(null);
     const { container } = render(<AuthPage onSignIn={onSignIn} />);
+    fillForm(container);
     fireEvent.submit(container.querySelector('form')!);
-    expect(await screen.findByText('Silakan pilih peran dulu')).toBeInTheDocument();
-    expect(onSignIn).not.toHaveBeenCalled();
+    await waitFor(() => expect(onSignIn).toHaveBeenCalledWith('bima', 'rahasia123'));
   });
 
-  it('kredensial salah mempertahankan pesan error generik', async () => {
+  it('kredensial salah menampilkan pesan error dan memicu animasi shake', async () => {
     const onSignIn = vi.fn().mockResolvedValue({ message: 'Invalid login credentials' });
     const { container } = render(<AuthPage onSignIn={onSignIn} />);
-    fillForm(container, 'admin');
+    fillForm(container);
     fireEvent.submit(container.querySelector('form')!);
-    expect(await screen.findByText('Username atau password salah. Silakan coba lagi.')).toBeInTheDocument();
+    expect(await screen.findByText('Username atau kata sandi salah. Silakan coba lagi.')).toBeInTheDocument();
+    expect(container.querySelector('form')?.className).toContain('animate-login-shake');
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 
-  it('peran tidak cocok (akun Petugas) menampilkan pesan terdaftar sebagai Petugas', async () => {
-    const onSignIn = vi.fn().mockResolvedValue({ message: 'ROLE_MISMATCH', actualRole: 'operator' });
-    const { container } = render(<AuthPage onSignIn={onSignIn} />);
-    fillForm(container, 'admin');
-    fireEvent.submit(container.querySelector('form')!);
-    expect(
-      await screen.findByText('Akun ini terdaftar sebagai Petugas — pilih Petugas untuk masuk')
-    ).toBeInTheDocument();
-  });
-
-  it('peran tidak cocok (akun Admin) menampilkan pesan terdaftar sebagai Admin', async () => {
-    const onSignIn = vi.fn().mockResolvedValue({ message: 'ROLE_MISMATCH', actualRole: 'admin' });
-    const { container } = render(<AuthPage onSignIn={onSignIn} />);
-    fillForm(container, 'operator');
-    fireEvent.submit(container.querySelector('form')!);
-    expect(
-      await screen.findByText('Akun ini terdaftar sebagai Admin — pilih Admin untuk masuk')
-    ).toBeInTheDocument();
+  it('tombol Masuk Cepat (Operator) memanggil onSignIn dengan kredensial operator', async () => {
+    const onSignIn = vi.fn().mockResolvedValue(null);
+    render(<AuthPage onSignIn={onSignIn} />);
+    fireEvent.click(screen.getByRole('button', { name: /Masuk Cepat \(Operator\)/i }));
+    await waitFor(() => expect(onSignIn).toHaveBeenCalledWith('petugas', 'petugas123'));
   });
 
   it('tombol MASUK menampilkan loading selama verifikasi berjalan', async () => {
@@ -129,7 +117,7 @@ describe('AuthPage — validasi & pesan', () => {
     const onSignIn = vi.fn(() => new Promise<any>(res => { resolveSignIn = res; }));
     const { container } = render(<AuthPage onSignIn={onSignIn} />);
     const submitBtn = container.querySelector('button[type="submit"]') as HTMLButtonElement;
-    fillForm(container, 'admin');
+    fillForm(container);
     fireEvent.submit(container.querySelector('form')!);
     await waitFor(() => expect(submitBtn).toBeDisabled());
     await act(async () => { resolveSignIn(null); });
@@ -137,19 +125,18 @@ describe('AuthPage — validasi & pesan', () => {
   });
 });
 
-// ── useAuth — logika signIn + gerbang listener ───────────────────────────
-describe('useAuth.signIn — verifikasi peran', () => {
+// ── useAuth — deteksi peran otomatis dari database ───────────────────────
+describe('useAuth.signIn — deteksi peran otomatis', () => {
   beforeEach(() => {
     resetState();
   });
 
-  it('peran cocok (Admin): sesi ditahan selama verifikasi, lalu state terupdate setelah verifikasi lolos', async () => {
+  it('akun Admin terdeteksi otomatis dari user_roles setelah sign-in', async () => {
     let releaseRoles: () => void = () => {};
     h.state.rolesPromise = new Promise(res => {
       releaseRoles = () => res({ data: [{ role: 'admin' }], error: null });
     });
     h.state.signInImpl = async () => {
-      // Listener auth menembak tepat setelah sign-in, sebelum verifikasi peran selesai.
       h.state.listeners.forEach(l => l('SIGNED_IN', { user: { id: 'user-1' } }));
       return { data: { user: { id: 'user-1' } }, error: null };
     };
@@ -159,10 +146,10 @@ describe('useAuth.signIn — verifikasi peran', () => {
 
     let pending!: Promise<any>;
     act(() => {
-      pending = result.current.signIn('bima', 'rahasia123', 'admin');
+      pending = result.current.signIn('bima', 'rahasia123');
     });
 
-    // Verifikasi belum selesai → sesi ditahan, tidak ada navigasi.
+    // Sesi ditahan sementara query user_roles berjalan agar tidak berkedip
     await new Promise(r => setTimeout(r, 20));
     expect(result.current.user).toBeNull();
 
@@ -172,12 +159,12 @@ describe('useAuth.signIn — verifikasi peran', () => {
       err = await pending;
     });
     expect(err).toBeNull();
-    await waitFor(() => expect(result.current.user).not.toBeNull());
-    expect(result.current.user?.id).toBe('user-1');
+    await waitFor(() => expect(result.current.user?.id).toBe('user-1'));
+    expect(result.current.isAdmin).toBe(true);
     unmount();
   });
 
-  it('peran cocok (Petugas): login berhasil untuk akun non-admin', async () => {
+  it('akun Operator terdeteksi otomatis dengan isAdmin = false', async () => {
     h.state.rolesResult = [{ role: 'operator' }];
     h.state.signInImpl = async () => {
       h.state.listeners.forEach(l => l('SIGNED_IN', { user: { id: 'user-2' } }));
@@ -189,52 +176,11 @@ describe('useAuth.signIn — verifikasi peran', () => {
 
     let err: any;
     await act(async () => {
-      err = await result.current.signIn('bima', 'rahasia123', 'operator');
+      err = await result.current.signIn('bima', 'rahasia123');
     });
     expect(err).toBeNull();
     await waitFor(() => expect(result.current.user?.id).toBe('user-2'));
-    unmount();
-  });
-
-  it('peran salah (akun Petugas dipilih Admin): sesi dibersihkan, tanpa navigasi', async () => {
-    h.state.rolesResult = [{ role: 'operator' }];
-    h.state.signInImpl = async () => {
-      h.state.listeners.forEach(l => l('SIGNED_IN', { user: { id: 'user-1' } }));
-      return { data: { user: { id: 'user-1' } }, error: null };
-    };
-
-    const { result, unmount } = renderHook(() => useAuth());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    let err: any;
-    await act(async () => {
-      err = await result.current.signIn('bima', 'rahasia123', 'admin');
-    });
-    expect(err.message).toBe('ROLE_MISMATCH');
-    expect(err.actualRole).toBe('operator');
-    expect(h.state.signOutCalls).toBe(1);
-    expect(result.current.user).toBeNull();
-    unmount();
-  });
-
-  it('peran salah (akun Admin dipilih Petugas): sesi dibersihkan, actualRole admin', async () => {
-    h.state.rolesResult = [{ role: 'admin' }];
-    h.state.signInImpl = async () => {
-      h.state.listeners.forEach(l => l('SIGNED_IN', { user: { id: 'user-3' } }));
-      return { data: { user: { id: 'user-3' } }, error: null };
-    };
-
-    const { result, unmount } = renderHook(() => useAuth());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    let err: any;
-    await act(async () => {
-      err = await result.current.signIn('bima', 'rahasia123', 'operator');
-    });
-    expect(err.message).toBe('ROLE_MISMATCH');
-    expect(err.actualRole).toBe('admin');
-    expect(h.state.signOutCalls).toBe(1);
-    expect(result.current.user).toBeNull();
+    expect(result.current.isAdmin).toBe(false);
     unmount();
   });
 
@@ -246,7 +192,7 @@ describe('useAuth.signIn — verifikasi peran', () => {
 
     let err: any;
     await act(async () => {
-      err = await result.current.signIn('bima', 'salah', 'admin');
+      err = await result.current.signIn('bima', 'salah');
     });
     expect(err.message).toBe('Invalid login credentials');
     expect(h.state.signInCalls).toBe(1);
