@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Check, Copy, History, Loader2, Trash2, X } from 'lucide-react';
+import { ArrowRight, History, Loader2, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '@/integrations/supabase/client';
 import {
   typeLabels,
@@ -8,9 +8,6 @@ import {
   type DataType,
   type SidataRecord,
 } from '@/lib/sidata-config';
-import { LOG_RLS_UPDATE_SQL } from '@/lib/log-aktivitas-setup';
-import { ConfirmActionModal } from './Modals';
-import { showSidataToast } from './Toast';
 
 interface RecentActivityCardProps {
   isAdmin?: boolean;
@@ -265,16 +262,8 @@ export default function RecentActivityCard({
 }: RecentActivityCardProps) {
   const [rows, setRows] = useState<ActivityDisplayRow[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [idColumn, setIdColumn] = useState<string | null>('id');
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<ActivityDisplayRow | null>(null);
-
-  // Admin-only delete state
-  const [deleteOneTarget, setDeleteOneTarget] = useState<ActivityDisplayRow | null>(null);
-  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [rlsHelpOpen, setRlsHelpOpen] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
 
   const loadRecent = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -318,7 +307,6 @@ export default function RecentActivityCard({
           const fallback = await loadFallbackFromRecords(limit);
           setRows(fallback.rows);
           setTotalCount(fallback.totalCount);
-          setIdColumn(null);
           return;
         }
         setRows([]);
@@ -337,7 +325,6 @@ export default function RecentActivityCard({
         table: pick(cols, ['tabel', 'table', 'target_table', 'modul']),
         detail: pick(cols, ['detail', 'details', 'keterangan', 'deskripsi']),
       };
-      setIdColumn(schema.id);
 
       const [latestRes, profRes] = await Promise.all([
         client
@@ -478,108 +465,8 @@ export default function RecentActivityCard({
     void loadRecent();
   }, [loadRecent, refreshKey]);
 
-  const handleDeleteOne = async () => {
-    if (!isAdmin || !deleteOneTarget?.rawId || !idColumn) return;
-    setDeleting(true);
-    try {
-      const client = supabase as unknown as {
-        from: (table: string) => {
-          delete: () => {
-            eq: (
-              col: string,
-              val: string
-            ) => {
-              select: (
-                cols: string
-              ) => Promise<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>;
-            };
-          };
-        };
-      };
-      const res = await client
-        .from('log_aktivitas')
-        .delete()
-        .eq(idColumn, deleteOneTarget.rawId)
-        .select(idColumn);
-
-      if (res.error || !res.data || res.data.length === 0) {
-        setDeleteOneTarget(null);
-        setRlsHelpOpen(true);
-        showSidataToast('Izin hapus log belum aktif di database. Jalankan SQL kebijakan RLS.', 'error');
-        return;
-      }
-
-      setDeleteOneTarget(null);
-      showSidataToast('Log aktivitas berhasil dihapus', 'success');
-      await loadRecent();
-    } catch {
-      setDeleteOneTarget(null);
-      setRlsHelpOpen(true);
-      showSidataToast('Gagal menghapus log aktivitas', 'error');
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const handleDeleteAll = async () => {
-    if (!isAdmin || !idColumn) return;
-    setDeleting(true);
-    try {
-      const client = supabase as unknown as {
-        from: (table: string) => {
-          delete: () => {
-            not: (
-              col: string,
-              op: string,
-              val: null
-            ) => {
-              select: (
-                cols: string
-              ) => Promise<{ data: Record<string, unknown>[] | null; error: { message?: string } | null }>;
-            };
-          };
-        };
-      };
-      const res = await client
-        .from('log_aktivitas')
-        .delete()
-        .not(idColumn, 'is', null)
-        .select(idColumn);
-
-      if (res.error || !res.data || res.data.length === 0) {
-        setDeleteAllOpen(false);
-        setRlsHelpOpen(true);
-        showSidataToast('Izin hapus semua log belum aktif di database. Jalankan SQL kebijakan RLS.', 'error');
-        return;
-      }
-
-      setDeleteAllOpen(false);
-      showSidataToast(`Semua log aktivitas (${res.data.length} baris) berhasil dihapus`, 'success');
-      await loadRecent();
-    } catch {
-      setDeleteAllOpen(false);
-      setRlsHelpOpen(true);
-      showSidataToast('Gagal menghapus semua log aktivitas', 'error');
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const copyRlsSql = async () => {
-    try {
-      await navigator.clipboard.writeText(LOG_RLS_UPDATE_SQL);
-      setCopiedSql(true);
-      setTimeout(() => setCopiedSql(false), 2000);
-      showSidataToast('SQL kebijakan RLS berhasil disalin', 'success');
-    } catch {
-      showSidataToast('Gagal menyalin SQL otomatis, silakan salin manual dari kotak teks', 'info');
-    }
-  };
-
   // Tampilkan "Lihat Semua →" HANYA jika total log melebihi 5 baris (limit default 5)
   const canShowViewAll = Boolean(onViewAll) && totalCount > limit;
-  const canAdminDelete =
-    isAdmin && Boolean(idColumn) && rows.some((r) => r.source === 'log_aktivitas' && r.rawId);
 
   return (
     <section
@@ -599,28 +486,16 @@ export default function RecentActivityCard({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          {canAdminDelete && (
-            <button
-              type="button"
-              onClick={() => setDeleteAllOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-[#fdecec]/80 dark:bg-rose-500/10 text-[#c83232] dark:text-rose-400 hover:bg-[#fbdada] dark:hover:bg-rose-500/20 text-[11.5px] font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Hapus Semua</span>
-            </button>
-          )}
-          {canShowViewAll && (
-            <button
-              type="button"
-              onClick={onViewAll}
-              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#155236] dark:text-emerald-400 hover:text-[#0c3924] dark:hover:text-emerald-300 transition-colors whitespace-nowrap shrink-0"
-            >
-              <span>Lihat Semua</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        {canShowViewAll && (
+          <button
+            type="button"
+            onClick={onViewAll}
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#155236] dark:text-emerald-400 hover:text-[#0c3924] dark:hover:text-emerald-300 transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>Lihat Semua</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Table Body */}
@@ -663,11 +538,6 @@ export default function RecentActivityCard({
                 <th className="text-left px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6d746f] dark:text-muted-foreground">
                   DETAIL
                 </th>
-                {isAdmin && (
-                  <th className="text-center px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6d746f] dark:text-muted-foreground w-16">
-                    HAPUS
-                  </th>
-                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#f0ebe0] dark:divide-border/60">
@@ -706,26 +576,6 @@ export default function RecentActivityCard({
                   >
                     {item.detail}
                   </td>
-                  {isAdmin && (
-                    <td
-                      className="px-3 py-2 text-center"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {item.rawId ? (
-                        <button
-                          type="button"
-                          onClick={() => setDeleteOneTarget(item)}
-                          title="Hapus baris log ini"
-                          aria-label={`Hapus log ${item.detail}`}
-                          className="p-1.5 rounded-lg text-[#c83232] dark:text-rose-400 hover:bg-[#fdecec] dark:hover:bg-rose-500/15 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      ) : (
-                        <span className="text-muted-foreground text-xs">—</span>
-                      )}
-                    </td>
-                  )}
                 </tr>
               ))}
             </tbody>
@@ -797,92 +647,6 @@ export default function RecentActivityCard({
                   Detail
                 </span>
                 <span className="text-foreground text-right leading-relaxed">{selected.detail}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Konfirmasi Hapus Per Log (Admin) */}
-      <ConfirmActionModal
-        open={!!deleteOneTarget}
-        onClose={() => setDeleteOneTarget(null)}
-        onConfirm={() => void handleDeleteOne()}
-        title="Konfirmasi Hapus Log"
-        description={`Apakah Anda yakin ingin menghapus log "${deleteOneTarget?.detail || 'aktivitas ini'}"? Data surat/arsip utama tidak akan terhapus.`}
-        confirmLabel="Ya, Hapus"
-        cancelLabel="Batal"
-        variant="danger"
-        loading={deleting}
-        icon={<Trash2 className="w-6 h-6" />}
-      />
-
-      {/* Konfirmasi Hapus Semua Log (Admin) */}
-      <ConfirmActionModal
-        open={deleteAllOpen}
-        onClose={() => setDeleteAllOpen(false)}
-        onConfirm={() => void handleDeleteAll()}
-        title="Konfirmasi Hapus Semua Log"
-        description={`Apakah Anda yakin ingin menghapus SELURUH riwayat log aktivitas (${totalCount.toLocaleString('id-ID')} baris)? Tindakan ini tidak dapat dibatalkan.`}
-        confirmLabel="Ya, Hapus Semua"
-        cancelLabel="Batal"
-        variant="danger"
-        loading={deleting}
-        icon={<Trash2 className="w-6 h-6" />}
-      />
-
-      {/* Panduan cepat SQL RLS bila kebijakan DELETE belum dijalankan di Supabase */}
-      {rlsHelpOpen && (
-        <div
-          className="fixed inset-0 z-[1300] flex items-center justify-center bg-foreground/50 backdrop-blur-sm p-4 animate-fade-in"
-          onClick={() => setRlsHelpOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Aktifkan Kebijakan RLS Log Aktivitas"
-        >
-          <div
-            className="bg-card rounded-2xl shadow-2xl border border-border max-w-lg w-full overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/30">
-              <h3 className="text-sm font-bold text-foreground">
-                Aktifkan Izin Hapus &amp; Baca Log di Supabase
-              </h3>
-              <button
-                type="button"
-                onClick={() => setRlsHelpOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground"
-                aria-label="Tutup panduan SQL"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3 text-sm">
-              <p className="text-muted-foreground leading-relaxed">
-                Database Supabase saat ini belum memiliki kebijakan hapus pada tabel{' '}
-                <code className="font-mono text-xs text-foreground">public.log_aktivitas</code>.
-                Salin SQL berikut lalu jalankan sekali di{' '}
-                <strong className="text-foreground">Supabase Dashboard → SQL Editor</strong>:
-              </p>
-              <pre className="p-3 rounded-xl bg-muted/60 border border-border text-[11px] font-mono overflow-x-auto max-h-48 text-foreground">
-                {LOG_RLS_UPDATE_SQL}
-              </pre>
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => void copyRlsSql()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 transition-opacity"
-                >
-                  {copiedSql ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedSql ? 'Tersalin!' : 'Salin SQL Kebijakan RLS'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRlsHelpOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold hover:bg-muted transition-colors"
-                >
-                  Tutup
-                </button>
               </div>
             </div>
           </div>

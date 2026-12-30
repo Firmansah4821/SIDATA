@@ -16,24 +16,32 @@ const mockState = {
   deleteAllCalled: false,
 };
 
+function createLogQueryBuilder() {
+  const builder: Record<string, unknown> = {
+    limit: async (n: number): Promise<MockResponse> => ({
+      data: mockState.logRows.slice(0, n),
+      count: mockState.logCount,
+      error: null,
+    }),
+    order: () => builder,
+    range: async (from: number, to: number): Promise<MockResponse> => ({
+      data: mockState.logRows.slice(from, to + 1),
+      count: mockState.logCount,
+      error: null,
+    }),
+    eq: () => builder,
+    gte: () => builder,
+    lt: () => builder,
+    or: () => builder,
+  };
+  return builder;
+}
+
 vi.mock('@/integrations/supabase/client', () => {
   const from = (table: string) => {
     if (table === 'log_aktivitas') {
       return {
-        select: (_cols: string, _opts?: { count?: 'exact' }) => ({
-          limit: async (n: number): Promise<MockResponse> => ({
-            data: mockState.logRows.slice(0, n),
-            count: mockState.logCount,
-            error: null,
-          }),
-          order: () => ({
-            limit: async (n: number): Promise<MockResponse> => ({
-              data: mockState.logRows.slice(0, n),
-              count: mockState.logCount,
-              error: null,
-            }),
-          }),
-        }),
+        select: (_cols: string, _opts?: { count?: 'exact' }) => createLogQueryBuilder(),
         delete: () => ({
           eq: (_col: string, val: string) => ({
             select: async (): Promise<MockResponse> => {
@@ -75,6 +83,11 @@ vi.mock('@/integrations/supabase/client', () => {
               count: mockState.recordCount,
               error: null,
             }),
+            range: async (from: number, to: number): Promise<MockResponse> => ({
+              data: mockState.recordRows.slice(from, to + 1),
+              count: mockState.recordCount,
+              error: null,
+            }),
           }),
         }),
       };
@@ -92,6 +105,7 @@ vi.mock('@/integrations/supabase/client', () => {
 });
 
 import RecentActivityCard from '@/components/sidata/RecentActivityCard';
+import LogAktivitas from '@/components/sidata/LogAktivitas';
 
 function makeLogRow(index: number): Record<string, unknown> {
   return {
@@ -127,7 +141,7 @@ describe('Log Aktivitas per Peran (Admin vs Operator) & Aturan Lihat Semua > 5',
     expect(screen.queryByRole('button', { name: /lihat semua/i })).not.toBeInTheDocument();
   });
 
-  it('menampilkan tombol Lihat Semua bila jumlah log > 5 baris dan Admin bisa hapus per log serta hapus semua dengan konfirmasi', async () => {
+  it('di Dashboard Admin, tombol hapus TIDAK muncul — hanya tampil tombol Lihat Semua saat log > 5 baris', async () => {
     mockState.logRows = [1, 2, 3, 4, 5, 6, 7].map(makeLogRow);
     mockState.logCount = 7;
     const onViewAll = vi.fn();
@@ -138,16 +152,28 @@ describe('Log Aktivitas per Peran (Admin vs Operator) & Aturan Lihat Semua > 5',
       expect(screen.getByRole('button', { name: /lihat semua/i })).toBeInTheDocument();
     });
 
-    // Klik Lihat Semua
+    // Tombol hapus per log & Hapus Semua TIDAK boleh muncul di pratinjau Dashboard Admin
+    expect(screen.queryByText('HAPUS')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /hapus semua/i })).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Hapus baris log ini')).not.toBeInTheDocument();
+
+    // Klik Lihat Semua menuju submenu Log Aktivitas
     fireEvent.click(screen.getByRole('button', { name: /lihat semua/i }));
     expect(onViewAll).toHaveBeenCalledTimes(1);
+  });
 
-    // Admin memiliki kolom HAPUS, tombol hapus per baris, dan tombol Hapus Semua
-    expect(screen.getByText('HAPUS')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /hapus semua/i })).toBeInTheDocument();
+  it('di submenu Log Aktivitas, Admin bisa hapus per log dan hapus semua dengan konfirmasi', async () => {
+    mockState.logRows = [1, 2, 3, 4, 5, 6].map(makeLogRow);
+    mockState.logCount = 6;
+
+    render(<LogAktivitas canDelete={true} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /hapus semua/i })).toBeInTheDocument();
+    });
 
     const perRowDeleteBtns = screen.getAllByTitle('Hapus baris log ini');
-    expect(perRowDeleteBtns).toHaveLength(5);
+    expect(perRowDeleteBtns).toHaveLength(6);
 
     // Hapus per baris harus melalui modal konfirmasi
     fireEvent.click(perRowDeleteBtns[0]);
@@ -168,7 +194,7 @@ describe('Log Aktivitas per Peran (Admin vs Operator) & Aturan Lihat Semua > 5',
     });
   });
 
-  it('Operator dapat melihat log aktivitas (termasuk fallback sidata_records) TANPA tombol Hapus Semua maupun hapus per baris', async () => {
+  it('Operator dapat melihat log aktivitas di Dashboard & submenu Log Aktivitas secara baca-saja tanpa tombol hapus', async () => {
     // Simulasikan RLS log_aktivitas belum dibuka untuk Operator (0 rows) -> otomatis baca fallback sidata_records
     mockState.logRows = [];
     mockState.logCount = 0;
@@ -182,7 +208,7 @@ describe('Log Aktivitas per Peran (Admin vs Operator) & Aturan Lihat Semua > 5',
     mockState.recordCount = 6;
 
     const onViewAll = vi.fn();
-    render(<RecentActivityCard isAdmin={false} onViewAll={onViewAll} limit={5} />);
+    const { unmount } = render(<RecentActivityCard isAdmin={false} onViewAll={onViewAll} limit={5} />);
 
     await waitFor(() => {
       expect(screen.getAllByText('Operator Cepat').length).toBe(5);
@@ -197,6 +223,17 @@ describe('Log Aktivitas per Peran (Admin vs Operator) & Aturan Lihat Semua > 5',
     // Operator TIDAK boleh melihat tombol Hapus Semua atau kolom/tombol Hapus per baris
     expect(screen.queryByRole('button', { name: /hapus semua/i })).not.toBeInTheDocument();
     expect(screen.queryByTitle('Hapus baris log ini')).not.toBeInTheDocument();
-    expect(screen.queryByText('HAPUS')).not.toBeInTheDocument();
+    unmount();
+
+    // Submenu Log Aktivitas milik Operator juga bebas tombol hapus
+    mockState.logRows = [1, 2, 3].map(makeLogRow);
+    mockState.logCount = 3;
+    render(<LogAktivitas canDelete={false} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/mode baca-saja untuk operator/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /hapus semua/i })).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Hapus baris log ini')).not.toBeInTheDocument();
   });
 });

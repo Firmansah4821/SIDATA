@@ -79,11 +79,12 @@ describe('AuthPage — tampilan split-screen, validasi & pesan', () => {
     fireEvent.change(container.querySelector('#login-password')!, { target: { value: 'rahasia123' } });
   };
 
-  it('tidak menampilkan dropdown pilih peran dan menampilkan elemen split-screen ATR/BPN', () => {
+  it('tidak menampilkan dropdown pilih peran dan menampilkan elemen split-screen ATR/BPN tanpa teks SIDATA besar', () => {
     const { container } = render(<AuthPage onSignIn={vi.fn()} />);
     expect(container.querySelector('#login-role')).toBeNull();
     expect(screen.getByText('Selamat Datang')).toBeInTheDocument();
-    expect(screen.getByText('SIDATA')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'SIDATA' })).not.toBeInTheDocument();
+    expect(screen.getByText('Sistem Informasi Data Pertanahan')).toBeInTheDocument();
     expect(screen.getByText('Masuk Cepat (Operator)')).toBeInTheDocument();
   });
 

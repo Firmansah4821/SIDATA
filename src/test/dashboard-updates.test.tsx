@@ -57,7 +57,9 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     unmount();
 
     render(<AuthPage onSignIn={vi.fn().mockResolvedValue(null)} />);
-    expect(screen.getByText('SIDATA BIMA')).toBeInTheDocument();
+    expect(screen.queryByText('SIDATA BIMA')).not.toBeInTheDocument();
+    expect(screen.getByText('Portal Arsip Pertanahan Digital')).toBeInTheDocument();
+    expect(screen.getByText('BPN KABUPATEN BIMA')).toBeInTheDocument();
     expect(screen.getByText('Masuk Portal')).toBeInTheDocument();
     expect(screen.getAllByText('Kantor Pertanahan Bima Baru').length).toBeGreaterThanOrEqual(1);
 

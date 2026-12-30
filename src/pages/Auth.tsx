@@ -196,12 +196,12 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
       <main className="relative z-10 w-full max-w-[820px] mx-auto animate-fade-in">
         <div className="rounded-2xl overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border border-slate-200/70 dark:border-emerald-950/60 grid grid-cols-1 lg:grid-cols-[1.16fr_0.94fr] min-h-[450px]">
           {/* ── PANEL KIRI: Identitas Instansi ATR/BPN + Animasi Gerbang Brankas Arsip ── */}
-          <section className="login-hero-atr relative overflow-hidden px-6 sm:px-7 pt-6 sm:pt-7 pb-5 flex flex-col justify-between min-h-[290px] lg:min-h-[450px]">
-            {/* Konten Tengah: Kolom Identitas (kiri) + Brankas Arsip (kanan) */}
-            <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-3 my-auto py-1">
-              {/* Identitas Instansi */}
-              <div className="flex flex-col items-center sm:items-start text-center sm:text-left max-w-[215px] shrink-0">
-                <div className="w-[92px] h-[92px] sm:w-[106px] sm:h-[106px] flex items-center justify-center drop-shadow-[0_10px_22px_rgba(0,0,0,0.34)]">
+          <section className="login-hero-atr relative overflow-hidden px-5 sm:px-6 pt-6 sm:pt-7 pb-5 flex flex-col justify-between min-h-[290px] lg:min-h-[450px]">
+            {/* Konten Tengah: Lockup Logo + Garis Vertikal + Teks (kiri) + Brankas Arsip (kanan) */}
+            <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-2 my-auto py-1">
+              {/* Identitas Instansi Horizontal (tanpa teks SIDATA besar) */}
+              <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 max-w-[260px] sm:max-w-[242px] flex-1">
+                <div className="w-[62px] h-[62px] sm:w-[68px] sm:h-[68px] flex items-center justify-center shrink-0 drop-shadow-[0_10px_22px_rgba(0,0,0,0.34)]">
                   <img
                     src={logoSrc}
                     alt={`Logo ${identity.institutionFull}`}
@@ -210,19 +210,25 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
                   />
                 </div>
 
-                <h1 className="text-[32px] sm:text-[35px] leading-none font-black tracking-[0.02em] text-white mt-4">
-                  {identity.appName}
-                </h1>
-                <p className="text-[13.5px] font-semibold text-white/95 mt-2 leading-snug">
-                  {identity.appSubtitle}
-                </p>
-                <p className="text-[10.5px] font-medium tracking-[0.08em] text-white/75 uppercase mt-1">
-                  {identity.institutionShort}
-                </p>
+                {/* Garis pemisah vertikal keemasan */}
+                <span
+                  aria-hidden="true"
+                  className="w-[1.5px] h-[76px] sm:h-[86px] shrink-0 rounded-full bg-gradient-to-b from-[#d8b85e]/15 via-[#d8b85e]/80 to-[#d8b85e]/15"
+                />
+
+                {/* Teks Subjudul & Nama Instansi Singkat */}
+                <div className="min-w-0 text-left">
+                  <p className="text-[14.5px] sm:text-[15.5px] font-bold text-white leading-[1.3]">
+                    {identity.appSubtitle}
+                  </p>
+                  <p className="text-[9.5px] sm:text-[10px] font-semibold tracking-[0.09em] text-[#e5c97a] uppercase mt-1.5 leading-[1.45]">
+                    {identity.institutionShort}
+                  </p>
+                </div>
               </div>
 
               {/* Ilustrasi Hidup Gerbang Brankas Arsip (SVG & CSS Keyframes Murni) */}
-              <div className="w-full max-w-[195px] sm:max-w-[215px] lg:max-w-[235px] flex items-center justify-center shrink-0">
+              <div className="w-full max-w-[175px] sm:max-w-[168px] lg:max-w-[176px] flex items-center justify-center shrink-0">
                 <ArchiveVaultAnimation />
               </div>
             </div>
