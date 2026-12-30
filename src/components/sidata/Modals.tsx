@@ -141,13 +141,108 @@ export function ConfirmDeleteModal({ open, onClose, onConfirm }: { open: boolean
         <div className="w-14 h-14 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
           <AlertTriangle className="w-7 h-7 text-destructive" />
         </div>
-        <h3 className="text-lg font-bold text-foreground mb-2">Hapus Data?</h3>
-        <p className="text-sm text-muted-foreground mb-6">Tindakan ini tidak dapat dibatalkan. Data akan dihapus secara permanen.</p>
+        <h3 className="text-lg font-bold text-foreground mb-2">Konfirmasi Hapus Data</h3>
+        <p className="text-sm text-muted-foreground mb-6">
+          Apakah Anda yakin ingin menghapus data ini secara permanen? Tindakan ini tidak dapat dibatalkan.
+        </p>
         <div className="flex gap-3">
-          <button onClick={onClose} className={btnSecondary}>Batal</button>
-          <button onClick={onConfirm} className="flex-1 px-4 py-2.5 bg-destructive text-destructive-foreground rounded-xl text-sm font-semibold hover:brightness-110 transition-all active:scale-[0.98]">Hapus</button>
+          <button type="button" onClick={onClose} className={btnSecondary}>Batal</button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="flex-1 px-4 py-2.5 bg-destructive text-destructive-foreground rounded-xl text-sm font-semibold hover:brightness-110 transition-all active:scale-[0.98]"
+          >
+            Ya, Hapus
+          </button>
         </div>
       </div>
     </ModalOverlay>
+  );
+}
+
+export interface ConfirmActionModalProps {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: 'primary' | 'danger' | 'warning';
+  icon?: React.ReactNode;
+  loading?: boolean;
+}
+
+export function ConfirmActionModal({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = 'Ya, Lanjutkan',
+  cancelLabel = 'Batal',
+  variant = 'primary',
+  icon,
+  loading = false,
+}: ConfirmActionModalProps) {
+  if (!open) return null;
+
+  const iconBgClass =
+    variant === 'danger'
+      ? 'bg-destructive/10 text-destructive'
+      : variant === 'warning'
+        ? 'bg-warning/15 text-warning'
+        : 'bg-primary/10 text-primary';
+
+  const confirmBtnClass =
+    variant === 'danger'
+      ? 'bg-destructive text-destructive-foreground hover:brightness-110'
+      : variant === 'warning'
+        ? 'bg-warning text-warning-foreground hover:brightness-110'
+        : 'bg-primary text-primary-foreground hover:opacity-90';
+
+  return (
+    <div
+      className="fixed inset-0 bg-foreground/40 backdrop-blur-sm z-[1200] flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (!loading && e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-action-title"
+        className="bg-card rounded-2xl p-6 w-full max-w-md shadow-2xl animate-slide-up border border-border mx-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="text-center py-1">
+          <div className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4 ${iconBgClass}`}>
+            {icon ?? <AlertTriangle className="w-7 h-7" />}
+          </div>
+          <h3 id="confirm-action-title" className="text-lg font-bold text-foreground mb-2">
+            {title}
+          </h3>
+          <p className="text-sm text-muted-foreground mb-6 leading-relaxed">{description}</p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              className={`${btnSecondary} disabled:opacity-50`}
+            >
+              {cancelLabel}
+            </button>
+            <button
+              type="button"
+              onClick={onConfirm}
+              disabled={loading}
+              className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-60 ${confirmBtnClass}`}
+            >
+              {loading ? 'Memproses...' : confirmLabel}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

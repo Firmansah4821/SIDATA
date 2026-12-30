@@ -19,6 +19,7 @@ import {
 } from '@/lib/app-identity';
 import defaultLogo from '@/assets/logo-bima.png';
 import { showSidataToast } from '@/components/sidata/Toast';
+import { ConfirmActionModal } from '@/components/sidata/Modals';
 
 export default function IdentitasAplikasiTab() {
   const initial = getAppIdentity();
@@ -37,6 +38,8 @@ export default function IdentitasAplikasiTab() {
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [togglingQuick, setTogglingQuick] = useState(false);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   useEffect(() => {
     const syncState = () => {
@@ -95,8 +98,13 @@ export default function IdentitasAplikasiTab() {
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSaveRequest = (e: React.FormEvent) => {
     e.preventDefault();
+    setConfirmSaveOpen(true);
+  };
+
+  const executeSave = async () => {
+    setConfirmSaveOpen(false);
     setSaving(true);
     try {
       const { syncedRemote } = await saveAppIdentity({
@@ -111,7 +119,7 @@ export default function IdentitasAplikasiTab() {
       });
       showSidataToast(
         syncedRemote
-          ? 'Identitas aplikasi berhasil disimpan & diterapkan ke Admin, Operator, dan Login'
+          ? 'Identitas aplikasi disimpan permanen & langsung berlaku di seluruh perangkat'
           : 'Identitas aplikasi berhasil disimpan untuk perangkat ini',
         'success'
       );
@@ -122,7 +130,8 @@ export default function IdentitasAplikasiTab() {
     }
   };
 
-  const handleReset = async () => {
+  const executeReset = async () => {
+    setConfirmResetOpen(false);
     setResetting(true);
     try {
       const { identity } = await resetAppIdentity();
@@ -273,7 +282,7 @@ export default function IdentitasAplikasiTab() {
       </div>
 
       {/* Right column: Identity Form + Quick Operator ON/OFF */}
-      <form onSubmit={handleSave} className="space-y-5">
+      <form onSubmit={handleSaveRequest} className="space-y-5">
         <div className="bg-card rounded-2xl border border-border/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-6 space-y-5">
           <div className="pb-3.5 border-b border-border/70">
             <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">
@@ -453,7 +462,7 @@ export default function IdentitasAplikasiTab() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border/70">
             <button
               type="button"
-              onClick={handleReset}
+              onClick={() => setConfirmResetOpen(true)}
               disabled={resetting || saving}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-border bg-card hover:bg-muted text-foreground transition-colors disabled:opacity-60 whitespace-nowrap"
             >
@@ -480,6 +489,32 @@ export default function IdentitasAplikasiTab() {
           </div>
         </div>
       </form>
+
+      <ConfirmActionModal
+        open={confirmSaveOpen}
+        onClose={() => setConfirmSaveOpen(false)}
+        onConfirm={executeSave}
+        title="Konfirmasi Simpan Identitas"
+        description="Apakah Anda yakin ingin menyimpan perubahan identitas aplikasi secara permanen? Perubahan teks dan logo akan langsung berlaku di semua akun, desktop, dan mobile."
+        confirmLabel="Ya, Simpan Permanen"
+        cancelLabel="Batal"
+        variant="primary"
+        icon={<CheckCircle2 className="w-6 h-6" />}
+        loading={saving}
+      />
+
+      <ConfirmActionModal
+        open={confirmResetOpen}
+        onClose={() => setConfirmResetOpen(false)}
+        onConfirm={executeReset}
+        title="Konfirmasi Reset Identitas"
+        description="Apakah Anda yakin ingin mengembalikan seluruh teks dan logo aplikasi ke pengaturan bawaan?"
+        confirmLabel="Ya, Reset Default"
+        cancelLabel="Batal"
+        variant="warning"
+        icon={<RotateCcw className="w-6 h-6" />}
+        loading={resetting}
+      />
     </div>
   );
 }

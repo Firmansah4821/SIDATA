@@ -6,6 +6,7 @@ import { ArrowLeft, Send, Loader2, AlertCircle, CheckCircle2, X, AlertTriangle, 
 import { usePegawaiOptions } from '@/hooks/usePegawaiOptions';
 import { useAuth } from '@/hooks/useAuth';
 import ManagePegawaiModal from './ManagePegawaiModal';
+import { ConfirmActionModal } from './Modals';
 
 interface InputFormProps {
   type: DataType;
@@ -222,6 +223,7 @@ export default function InputForm({ type, onSubmit, onBack, editRecord }: InputF
     pendingData: Record<string, any> | null;
   }>({ open: false, date: '', targetKec: '', targetDesa: '', conflicts: [], pendingData: null });
   const [managePegawaiOpen, setManagePegawaiOpen] = useState(false);
+  const [pendingSubmitData, setPendingSubmitData] = useState<Record<string, any> | null>(null);
   const { isAdmin } = useAuth();
   const { names: dynamicNames } = usePegawaiOptions();
   const fields = formFields[type] || [];
@@ -419,7 +421,23 @@ export default function InputForm({ type, onSubmit, onBack, editRecord }: InputF
         submitData.conflict_info = '';
       }
 
-      await onSubmit(submitData);
+      // Tampilkan modal konfirmasi sebelum menyimpan data baru / perubahan data
+      setPendingSubmitData(submitData);
+    } catch (err: any) {
+      console.error('Submit error:', err);
+      showSidataToast(err.message || 'Gagal mengirim data', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const confirmNormalSave = async () => {
+    if (!pendingSubmitData) return;
+    const payload = pendingSubmitData;
+    setSubmitting(true);
+    try {
+      setPendingSubmitData(null);
+      await onSubmit(payload);
     } catch (err: any) {
       console.error('Submit error:', err);
       showSidataToast(err.message || 'Gagal mengirim data', 'error');
@@ -843,6 +861,22 @@ export default function InputForm({ type, onSubmit, onBack, editRecord }: InputF
           </div>
         </div>
       )}
+      <ConfirmActionModal
+        open={!!pendingSubmitData}
+        onClose={() => setPendingSubmitData(null)}
+        onConfirm={confirmNormalSave}
+        title={editRecord ? 'Konfirmasi Perubahan Data' : 'Konfirmasi Simpan Data'}
+        description={
+          editRecord
+            ? `Apakah Anda yakin ingin menyimpan perubahan pada data ${typeLabels[type]} ini?`
+            : `Apakah Anda yakin ingin menyimpan data ${typeLabels[type]} baru ini ke dalam sistem?`
+        }
+        confirmLabel={editRecord ? 'Ya, Simpan Perubahan' : 'Ya, Simpan Data'}
+        cancelLabel="Periksa Kembali"
+        variant="primary"
+        icon={<CheckCircle2 className="w-6 h-6" />}
+        loading={submitting}
+      />
       <ManagePegawaiModal open={managePegawaiOpen} onClose={() => setManagePegawaiOpen(false)} />
     </div>
   );

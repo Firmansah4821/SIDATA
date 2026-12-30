@@ -119,7 +119,7 @@ function splitMulti(v: any): string[] {
   return matched;
 }
 
-export default function ModuleDashboard({ type, records, loading, onBack, rootLabel = 'Dashboard Admin' }: ModuleDashboardProps) {
+export default function ModuleDashboard({ type, records, loading, onBack, rootLabel = 'Dashboard' }: ModuleDashboardProps) {
   const cfg = chartConfig[type];
   const items = useMemo(() => records.filter(r => r.type === type), [records, type]);
 

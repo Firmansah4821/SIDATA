@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from '@/integrations/supabase/client';
 import defaultLogo from '@/assets/logo-bima.png';
 
 export const QUICK_OPERATOR_USERNAME = 'operator_cepat_sys';
+export const APP_DOCUMENT_TITLE = 'Sidata - Kantor Pertanahan';
 
 export interface AppIdentity {
   appName: string;
@@ -32,7 +33,9 @@ export const DEFAULT_APP_IDENTITY: AppIdentity = {
 export const IDENTITY_STORAGE_KEY = 'sidata_app_identity_v1';
 export const IDENTITY_UPDATED_EVENT = 'sidata-identity-updated';
 const STORAGE_BUCKET = 'sidata-uploads';
-const REMOTE_CONFIG_PATH = 'branding/app-identity.json';
+const REMOTE_BRANDING_DIR = 'branding';
+const REMOTE_CONFIG_PATH = `${REMOTE_BRANDING_DIR}/app-identity.json`;
+const SNAPSHOT_PREFIX = 'identity_';
 
 function generateQuickOperatorKey(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -72,6 +75,15 @@ function normalizeIdentity(raw: Partial<AppIdentity> | null | undefined): AppIde
   };
 }
 
+export function hasLocalIdentityCache(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(window.localStorage.getItem(IDENTITY_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export function getAppIdentity(): AppIdentity {
   if (typeof window === 'undefined') return { ...DEFAULT_APP_IDENTITY };
   try {
@@ -88,9 +100,29 @@ export function getResolvedLogo(identity?: AppIdentity): string {
   return id.logoUrl || defaultLogo;
 }
 
+/**
+ * Menjaga judul tab browser ("Sidata - Kantor Pertanahan") dan favicon tab
+ * selalu sinkron dengan logo yang diatur di Identitas Aplikasi.
+ */
 export function applyIdentityToDocument(identity: AppIdentity): void {
   if (typeof document === 'undefined') return;
-  document.title = `${identity.appName} — ${identity.institutionFull}`;
+  document.title = APP_DOCUMENT_TITLE;
+
+  const iconHref = getResolvedLogo(identity);
+  if (!iconHref) return;
+
+  const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
+  for (const rel of rels) {
+    let link = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = rel;
+      document.head.appendChild(link);
+    }
+    if (link.href !== iconHref) {
+      link.href = iconHref;
+    }
+  }
 }
 
 function writeLocalIdentity(identity: AppIdentity): void {
@@ -104,40 +136,101 @@ function writeLocalIdentity(identity: AppIdentity): void {
   window.dispatchEvent(new CustomEvent(IDENTITY_UPDATED_EVENT, { detail: identity }));
 }
 
+async function fetchJsonByStoragePath(path: string): Promise<AppIdentity | null> {
+  try {
+    const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+    const url = data?.publicUrl;
+    if (!url || !/^https?:\/\//i.test(url)) return null;
+
+    const sep = url.includes('?') ? '&' : '?';
+    const res = await fetch(`${url}${sep}t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const json = (await res.json()) as Partial<AppIdentity>;
+    return normalizeIdentity(json);
+  } catch {
+    return null;
+  }
+}
+
+function parseSnapshotTs(name: string): number {
+  const m = /^identity_(\d+)\.json$/.exec(name);
+  return m ? Number(m[1]) : 0;
+}
+
 let remoteSyncPromise: Promise<AppIdentity> | null = null;
+let initialSyncDone = !isSupabaseConfigured;
+
+export function isInitialIdentitySynced(): boolean {
+  return initialSyncDone || hasLocalIdentityCache();
+}
 
 /**
- * Fetches shared branding JSON from Supabase Storage public URL (if available)
- * so changes made by Admin propagate across Login, Operator, and other devices.
+ * Mengambil konfigurasi branding permanen terbaru dari Supabase Storage
+ * (mendukung snapshot versi `branding/identity_<ts>.json` dan `branding/app-identity.json`)
+ * sehingga perubahan Admin langsung diterapkan ke semua akun, desktop, dan mobile.
  */
 export async function syncAppIdentityFromRemote(force = false): Promise<AppIdentity> {
   const local = getAppIdentity();
   if (!isSupabaseConfigured || typeof fetch === 'undefined') {
+    initialSyncDone = true;
     return local;
   }
   if (remoteSyncPromise && !force) return remoteSyncPromise;
 
   remoteSyncPromise = (async () => {
     try {
-      const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(REMOTE_CONFIG_PATH);
-      const url = data?.publicUrl;
-      if (!url || !/^https?:\/\//i.test(url)) return local;
+      const candidates: AppIdentity[] = [];
 
-      const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) return local;
-      const remoteJson = (await res.json()) as Partial<AppIdentity>;
-      const merged = normalizeIdentity(remoteJson);
+      // 1. Cari file snapshot terbaru di folder branding/ (selalu aman meski RLS hanya INSERT+SELECT)
+      let latestSnapshotPath: string | null = null;
+      try {
+        const { data: listed } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .list(REMOTE_BRANDING_DIR, { limit: 100 });
+        if (Array.isArray(listed) && listed.length > 0) {
+          const snapshots = listed
+            .filter((f) => typeof f?.name === 'string' && f.name.startsWith(SNAPSHOT_PREFIX) && f.name.endsWith('.json'))
+            .sort((a, b) => parseSnapshotTs(b.name) - parseSnapshotTs(a.name));
+          if (snapshots.length > 0) {
+            latestSnapshotPath = `${REMOTE_BRANDING_DIR}/${snapshots[0].name}`;
+          }
+        }
+      } catch {
+        // Fallback ke app-identity.json
+      }
+
+      const [snapshotCfg, legacyCfg] = await Promise.all([
+        latestSnapshotPath ? fetchJsonByStoragePath(latestSnapshotPath) : Promise.resolve(null),
+        fetchJsonByStoragePath(REMOTE_CONFIG_PATH),
+      ]);
+
+      if (snapshotCfg) candidates.push(snapshotCfg);
+      if (legacyCfg) candidates.push(legacyCfg);
+
+      if (candidates.length === 0) {
+        return local;
+      }
+
+      // Pilih konfigurasi remote dengan timestamp updatedAt paling baru
+      candidates.sort((a, b) => {
+        const ta = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+        const tb = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+        return tb - ta;
+      });
+      const bestRemote = candidates[0];
 
       const localTs = local.updatedAt ? Date.parse(local.updatedAt) : 0;
-      const remoteTs = merged.updatedAt ? Date.parse(merged.updatedAt) : 0;
-      if (remoteTs >= localTs || !local.updatedAt) {
-        writeLocalIdentity(merged);
-        return merged;
+      const remoteTs = bestRemote.updatedAt ? Date.parse(bestRemote.updatedAt) : 0;
+
+      if (!hasLocalIdentityCache() || remoteTs >= localTs || !local.updatedAt) {
+        writeLocalIdentity(bestRemote);
+        return bestRemote;
       }
       return local;
     } catch {
       return local;
     } finally {
+      initialSyncDone = true;
       remoteSyncPromise = null;
     }
   })();
@@ -145,6 +238,12 @@ export async function syncAppIdentityFromRemote(force = false): Promise<AppIdent
   return remoteSyncPromise;
 }
 
+/**
+ * Menyimpan identitas aplikasi secara permanen ke Supabase Storage agar
+ * semua perangkat, akun lain, desktop, dan mobile langsung mengikuti perubahan terbaru.
+ * Menggunakan strategi INSERT snapshot baru + replace app-identity.json agar tidak pernah
+ * gagal oleh batasan RLS UPDATE pada storage.objects.
+ */
 export async function saveAppIdentity(
   patch: Partial<AppIdentity>
 ): Promise<{ identity: AppIdentity; syncedRemote: boolean }> {
@@ -160,15 +259,62 @@ export async function saveAppIdentity(
   let syncedRemote = false;
   if (isSupabaseConfigured) {
     try {
-      const blob = new Blob([JSON.stringify(next, null, 2)], { type: 'application/json' });
-      const { error } = await supabase.storage
+      const payload = JSON.stringify(next, null, 2);
+      const snapshotBlob = new Blob([payload], { type: 'application/json' });
+      const snapshotPath = `${REMOTE_BRANDING_DIR}/${SNAPSHOT_PREFIX}${Date.now()}.json`;
+
+      // 1. Upload snapshot permanen baru (pure INSERT — selalu lolos RLS INSERT dan bebas cache CDN)
+      const { error: snapErr } = await supabase.storage
         .from(STORAGE_BUCKET)
-        .upload(REMOTE_CONFIG_PATH, blob, {
-          upsert: true,
+        .upload(snapshotPath, snapshotBlob, {
+          upsert: false,
           contentType: 'application/json',
           cacheControl: '0',
         });
-      if (!error) syncedRemote = true;
+      if (!snapErr) syncedRemote = true;
+
+      // 2. Perbarui juga app-identity.json dengan remove + upload (DELETE + INSERT)
+      try {
+        await supabase.storage.from(STORAGE_BUCKET).remove([REMOTE_CONFIG_PATH]);
+        const mainBlob = new Blob([payload], { type: 'application/json' });
+        const { error: mainErr } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .upload(REMOTE_CONFIG_PATH, mainBlob, {
+            upsert: false,
+            contentType: 'application/json',
+            cacheControl: '0',
+          });
+        if (!mainErr) syncedRemote = true;
+      } catch {
+        // Non-fatal: snapshot terbaru sudah tersimpan
+      }
+
+      // 3. Bersihkan snapshot lama di latar belakang (simpan 3 terbaru)
+      if (!snapErr) {
+        void (async () => {
+          try {
+            const { data: listed } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .list(REMOTE_BRANDING_DIR, { limit: 100 });
+            if (!Array.isArray(listed)) return;
+            const oldSnapshots = listed
+              .filter(
+                (f) =>
+                  typeof f?.name === 'string' &&
+                  f.name.startsWith(SNAPSHOT_PREFIX) &&
+                  f.name.endsWith('.json')
+              )
+              .sort((a, b) => parseSnapshotTs(b.name) - parseSnapshotTs(a.name))
+              .slice(3)
+              .map((f) => `${REMOTE_BRANDING_DIR}/${f.name}`);
+            if (oldSnapshots.length > 0) {
+              await supabase.storage.from(STORAGE_BUCKET).remove(oldSnapshots);
+            }
+          } catch {
+            // Abaikan error pembersihan
+          }
+        })();
+      }
     } catch {
       syncedRemote = false;
     }
@@ -239,7 +385,6 @@ export async function setQuickOperatorEnabled(
     });
   }
 
-  // OFF: immediately clear key & hide button; rotate account password in background to revoke old key
   const saved = await saveAppIdentity({
     quickOperatorEnabled: false,
     quickOperatorKey: '',
@@ -252,10 +397,6 @@ export async function setQuickOperatorEnabled(
 
 let autoProvisionAttempted = false;
 
-/**
- * Called silently once when an Admin opens the dashboard so that if Quick Operator
- * is ON by default, its real Supabase auto-login session key is provisioned automatically.
- */
 export async function ensureQuickOperatorProvisioned(): Promise<void> {
   if (autoProvisionAttempted || !isSupabaseConfigured) return;
   autoProvisionAttempted = true;
@@ -326,10 +467,11 @@ export async function uploadAppLogo(file: File): Promise<{ url: string; syncedRe
 
   if (isSupabaseConfigured) {
     try {
-      const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
-      const path = `branding/logo_${Date.now()}.${ext}`;
+      const ext =
+        (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+      const path = `${REMOTE_BRANDING_DIR}/logo_${Date.now()}.${ext}`;
       const { error } = await supabase.storage.from(STORAGE_BUCKET).upload(path, file, {
-        upsert: true,
+        upsert: false,
         contentType: file.type,
         cacheControl: '3600',
       });
@@ -346,4 +488,9 @@ export async function uploadAppLogo(file: File): Promise<{ url: string; syncedRe
 
   const dataUrl = await fileToCompressedDataUrl(file);
   return { url: dataUrl, syncedRemote: false };
+}
+
+// Mulai sinkronisasi remote secepat mungkin saat modul dimuat agar perangkat baru langsung dapat logo & teks terbaru
+if (typeof window !== 'undefined' && isSupabaseConfigured) {
+  void syncAppIdentityFromRemote();
 }

@@ -17,6 +17,8 @@ import CalendarView from '@/components/sidata/CalendarView';
 import InputForm from '@/components/sidata/InputForm';
 import ProfileSection from '@/components/sidata/ProfileSection';
 import SidataToast, { showSidataToast } from '@/components/sidata/Toast';
+import { ConfirmActionModal } from '@/components/sidata/Modals';
+import { LogOut } from 'lucide-react';
 import { DashboardSkeleton } from '@/components/sidata/LoadingSkeleton';
 import type { AuthState } from '@/hooks/useAuth';
 
@@ -49,6 +51,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
   const [loadedTypes, setLoadedTypes] = useState<Set<DataType>>(new Set());
   const [kalenderType, setKalenderType] = useState<DataType>('surat_masuk');
   const [kalenderLoading, setKalenderLoading] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   useIdleTimeout(async () => {
     markSessionExpired();
@@ -126,7 +129,12 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     showSidataToast(`Login berhasil\nSelamat datang, ${displayName}`, 'success');
   }, [loading]);
 
-  const handleLogout = () => {
+  const requestLogout = () => {
+    setLogoutConfirmOpen(true);
+  };
+
+  const confirmLogout = () => {
+    setLogoutConfirmOpen(false);
     const actor = auth.user
       ? {
           userId: auth.user.id,
@@ -191,7 +199,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
           onSelectType={() => {}}
           onSelectLaporanType={() => {}}
           onAdminDashboard={() => {}}
-          onLogout={() => {}}
+          onLogout={requestLogout}
         />
         <div className="relative flex-1 flex flex-col overflow-hidden min-w-0">
           <AppHeader
@@ -199,13 +207,24 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
             currentUser={displayName}
             avatarUrl={auth.profile?.avatar_url}
             onToggleSidebar={() => {}}
-            onLogout={() => {}}
+            onLogout={requestLogout}
           />
           <div className="flex-1 overflow-y-auto relative z-10">
             <DashboardSkeleton />
           </div>
         </div>
         <SidataToast />
+        <ConfirmActionModal
+          open={logoutConfirmOpen}
+          onClose={() => setLogoutConfirmOpen(false)}
+          onConfirm={confirmLogout}
+          title="Konfirmasi Keluar"
+          description="Apakah Anda yakin ingin keluar dari aplikasi SIDATA? Pastikan seluruh data yang Anda input telah tersimpan."
+          confirmLabel="Ya, Keluar"
+          cancelLabel="Batal"
+          variant="danger"
+          icon={<LogOut className="w-6 h-6" />}
+        />
       </div>
     );
   }
@@ -254,7 +273,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
           handleOpenKalender();
           closeSidebarOnMobile();
         }}
-        onLogout={handleLogout}
+        onLogout={requestLogout}
       />
       {sidebarVisible && (
         <div
@@ -268,7 +287,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
           currentUser={displayName}
           avatarUrl={auth.profile?.avatar_url}
           onToggleSidebar={() => setSidebarVisible(!sidebarVisible)}
-          onLogout={handleLogout}
+          onLogout={requestLogout}
           onOpenProfile={() => {
             setView('profil');
             closeSidebarOnMobile();
@@ -281,7 +300,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
             <div className="animate-fade-in">
               <div className="mb-6">
                 <h2 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
-                  Dashboard Operator
+                  Dashboard
                 </h2>
                 <p className="text-sm text-muted-foreground mt-1">
                   Ringkasan data {identity.appName} &mdash; {identity.institutionFull}.
@@ -343,6 +362,17 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
         </main>
       </div>
       <SidataToast />
+      <ConfirmActionModal
+        open={logoutConfirmOpen}
+        onClose={() => setLogoutConfirmOpen(false)}
+        onConfirm={confirmLogout}
+        title="Konfirmasi Keluar"
+        description="Apakah Anda yakin ingin keluar dari aplikasi SIDATA? Pastikan seluruh data yang Anda input telah tersimpan."
+        confirmLabel="Ya, Keluar"
+        cancelLabel="Batal"
+        variant="danger"
+        icon={<LogOut className="w-6 h-6" />}
+      />
     </div>
   );
 }

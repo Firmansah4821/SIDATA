@@ -15,6 +15,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { showSidataToast } from '@/components/sidata/Toast';
+import { ConfirmActionModal } from '@/components/sidata/Modals';
 
 interface ProfileSectionProps {
   userId: string;
@@ -60,6 +61,9 @@ export default function ProfileSection({
   const [showNewPass, setShowNewPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [updatingPass, setUpdatingPass] = useState(false);
+  const [confirmSaveProfileOpen, setConfirmSaveProfileOpen] = useState(false);
+  const [confirmPasswordOpen, setConfirmPasswordOpen] = useState(false);
+  const [confirmDeleteAvatarOpen, setConfirmDeleteAvatarOpen] = useState(false);
 
   useEffect(() => {
     setFullName(currentProfile.full_name || '');
@@ -155,7 +159,12 @@ export default function ProfileSection({
     }
   };
 
-  const handleDeleteAvatar = async () => {
+  const handleDeleteAvatar = () => {
+    setConfirmDeleteAvatarOpen(true);
+  };
+
+  const executeDeleteAvatar = async () => {
+    setConfirmDeleteAvatarOpen(false);
     try {
       const { data: files } = await supabase.storage.from('avatars').list(userId);
       if (files && files.length > 0) {
@@ -173,8 +182,13 @@ export default function ProfileSection({
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setConfirmSaveProfileOpen(true);
+  };
+
+  const executeSaveProfile = async () => {
+    setConfirmSaveProfileOpen(false);
     setSaving(true);
     try {
       const { error } = await supabase
@@ -215,7 +229,7 @@ export default function ProfileSection({
     }
   };
 
-  const handlePasswordUpdate = async (e: React.FormEvent) => {
+  const handlePasswordUpdate = (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword.length < 6) {
       showSidataToast('Kata sandi baru minimal 6 karakter', 'error');
@@ -225,7 +239,11 @@ export default function ProfileSection({
       showSidataToast('Konfirmasi kata sandi tidak cocok', 'error');
       return;
     }
+    setConfirmPasswordOpen(true);
+  };
 
+  const executePasswordUpdate = async () => {
+    setConfirmPasswordOpen(false);
     setUpdatingPass(true);
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword });
@@ -531,6 +549,44 @@ export default function ProfileSection({
           </div>
         </form>
       </div>
+
+      <ConfirmActionModal
+        open={confirmSaveProfileOpen}
+        onClose={() => setConfirmSaveProfileOpen(false)}
+        onConfirm={executeSaveProfile}
+        title="Konfirmasi Simpan Profil"
+        description="Apakah Anda yakin ingin menyimpan perubahan informasi profil akun Anda?"
+        confirmLabel="Ya, Simpan Profil"
+        cancelLabel="Batal"
+        variant="primary"
+        icon={<CheckCircle2 className="w-6 h-6" />}
+        loading={saving}
+      />
+
+      <ConfirmActionModal
+        open={confirmPasswordOpen}
+        onClose={() => setConfirmPasswordOpen(false)}
+        onConfirm={executePasswordUpdate}
+        title="Konfirmasi Perbarui Kata Sandi"
+        description="Apakah Anda yakin ingin mengganti kata sandi akun Anda sekarang?"
+        confirmLabel="Ya, Perbarui Sandi"
+        cancelLabel="Batal"
+        variant="warning"
+        icon={<Lock className="w-6 h-6" />}
+        loading={updatingPass}
+      />
+
+      <ConfirmActionModal
+        open={confirmDeleteAvatarOpen}
+        onClose={() => setConfirmDeleteAvatarOpen(false)}
+        onConfirm={executeDeleteAvatar}
+        title="Konfirmasi Hapus Foto Profil"
+        description="Apakah Anda yakin ingin menghapus foto profil akun Anda?"
+        confirmLabel="Ya, Hapus Foto"
+        cancelLabel="Batal"
+        variant="danger"
+        icon={<Trash2 className="w-6 h-6" />}
+      />
     </div>
   );
 }

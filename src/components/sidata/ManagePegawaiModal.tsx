@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Plus, Pencil, Trash2, Loader2, Check, AlertCircle, Users } from 'lucide-react';
 import { usePegawaiOptions, type PegawaiOption } from '@/hooks/usePegawaiOptions';
 import { showSidataToast } from './Toast';
+import { ConfirmActionModal } from './Modals';
 
 interface Props {
   open: boolean;
@@ -16,9 +17,16 @@ export default function ManagePegawaiModal({ open, onClose }: Props) {
   const [editValue, setEditValue] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<PegawaiOption | null>(null);
+  const [confirmAddOpen, setConfirmAddOpen] = useState(false);
+  const [confirmEditTarget, setConfirmEditTarget] = useState<{ id: string; name: string } | null>(null);
   const [search, setSearch] = useState('');
 
   if (!open) return null;
+
+  const requestAdd = () => {
+    if (!newName.trim()) return;
+    setConfirmAddOpen(true);
+  };
 
   const handleAdd = async () => {
     if (!newName.trim()) return;
@@ -26,9 +34,11 @@ export default function ManagePegawaiModal({ open, onClose }: Props) {
     try {
       await add(newName);
       setNewName('');
+      setConfirmAddOpen(false);
       showSidataToast('Nama berhasil ditambahkan', 'success');
-    } catch (e: any) {
-      showSidataToast(e.message || 'Gagal menambahkan nama', 'error');
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Gagal menambahkan nama';
+      showSidataToast(msg, 'error');
     } finally {
       setAdding(false);
     }
@@ -39,15 +49,24 @@ export default function ManagePegawaiModal({ open, onClose }: Props) {
     setEditValue(item.name);
   };
 
-  const saveEdit = async (id: string) => {
+  const requestSaveEdit = (id: string) => {
+    if (!editValue.trim()) return;
+    setConfirmEditTarget({ id, name: editValue.trim() });
+  };
+
+  const saveEdit = async () => {
+    if (!confirmEditTarget) return;
+    const { id, name } = confirmEditTarget;
     setBusyId(id);
     try {
-      await update(id, editValue);
+      await update(id, name);
       setEditId(null);
       setEditValue('');
+      setConfirmEditTarget(null);
       showSidataToast('Nama berhasil diperbarui', 'success');
-    } catch (e: any) {
-      showSidataToast(e.message || 'Gagal memperbarui nama', 'error');
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Gagal memperbarui nama';
+      showSidataToast(msg, 'error');
     } finally {
       setBusyId(null);
     }
@@ -60,8 +79,9 @@ export default function ManagePegawaiModal({ open, onClose }: Props) {
       await remove(confirmDelete.id);
       setConfirmDelete(null);
       showSidataToast('Nama berhasil dihapus', 'success');
-    } catch (e: any) {
-      showSidataToast(e.message || 'Gagal menghapus nama', 'error');
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Gagal menghapus nama';
+      showSidataToast(msg, 'error');
     } finally {
       setBusyId(null);
     }
@@ -90,13 +110,13 @@ export default function ManagePegawaiModal({ open, onClose }: Props) {
                 type="text"
                 value={newName}
                 onChange={e => setNewName(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void handleAdd(); } }}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); requestAdd(); } }}
                 placeholder="Contoh: Budi Santoso, S.Kom"
                 className="flex-1 px-4 py-2.5 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all"
               />
               <button
                 type="button"
-                onClick={handleAdd}
+                onClick={requestAdd}
                 disabled={adding || !newName.trim()}
                 className="px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:brightness-110 transition-all disabled:opacity-60 flex items-center gap-2"
               >
@@ -133,13 +153,13 @@ export default function ManagePegawaiModal({ open, onClose }: Props) {
                           type="text"
                           value={editValue}
                           onChange={e => setEditValue(e.target.value)}
-                          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void saveEdit(item.id); } }}
+                          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); requestSaveEdit(item.id); } }}
                           autoFocus
                           className="flex-1 px-3 py-1.5 border border-primary rounded-lg text-sm bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-ring/10"
                         />
                         <button
                           type="button"
-                          onClick={() => void saveEdit(item.id)}
+                          onClick={() => requestSaveEdit(item.id)}
                           disabled={busyId === item.id}
                           className="p-1.5 rounded-lg bg-success/10 text-success hover:bg-success/20 disabled:opacity-60"
                           title="Simpan"
@@ -231,6 +251,27 @@ export default function ManagePegawaiModal({ open, onClose }: Props) {
           </div>
         </div>
       )}
+      <ConfirmActionModal
+        open={confirmAddOpen}
+        title="Konfirmasi Tambah Pegawai"
+        message={`Apakah Anda yakin ingin menambahkan "${newName.trim()}" ke daftar nama pegawai?`}
+        confirmLabel="Ya, Tambahkan"
+        variant="primary"
+        loading={adding}
+        onConfirm={() => void handleAdd()}
+        onCancel={() => setConfirmAddOpen(false)}
+      />
+
+      <ConfirmActionModal
+        open={!!confirmEditTarget}
+        title="Konfirmasi Ubah Nama Pegawai"
+        message={`Apakah Anda yakin ingin menyimpan perubahan nama pegawai menjadi "${confirmEditTarget?.name || ''}"?`}
+        confirmLabel="Ya, Simpan"
+        variant="primary"
+        loading={!!confirmEditTarget && busyId === confirmEditTarget.id}
+        onConfirm={() => void saveEdit()}
+        onCancel={() => setConfirmEditTarget(null)}
+      />
     </div>
   );
 }

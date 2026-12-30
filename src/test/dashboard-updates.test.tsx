@@ -246,7 +246,42 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     expect(anchors.some((a) => a.href.endsWith('170002_surat.pdf'))).toBe(true);
   });
 
-  it('tab Identitas Aplikasi dapat menyimpan perubahan dan reset ke default', async () => {
+  it('Sidebar menampilkan label Dashboard (bukan Dashboard Admin) dan document title/favicon sinkron dengan Identitas Aplikasi', async () => {
+    const customLogo = 'https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/branding/logo_test.png';
+    await saveAppIdentity({
+      appName: 'SIDATA',
+      institutionFull: 'Dinas Perumahan Kawasan Dan Pemukiman',
+      logoUrl: customLogo,
+    });
+
+    expect(document.title).toBe('Sidata - Kantor Pertanahan');
+    const faviconEl = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    expect(faviconEl?.getAttribute('href')).toBe(customLogo);
+
+    render(
+      <Sidebar
+        visible={true}
+        isAdmin={true}
+        activeView="admin-dashboard"
+        submenuOpen={false}
+        laporanSubmenuOpen={false}
+        onToggleSubmenu={vi.fn()}
+        onToggleLaporanSubmenu={vi.fn()}
+        onDashboard={vi.fn()}
+        onSelectType={vi.fn()}
+        onSelectLaporanType={vi.fn()}
+        onAdminDashboard={vi.fn()}
+        onLogout={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /^Dashboard$/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Dashboard Admin/i)).not.toBeInTheDocument();
+
+    await resetAppIdentity();
+  });
+
+  it('tab Identitas Aplikasi menampilkan konfirmasi sebelum menyimpan perubahan dan reset ke default', async () => {
     render(<IdentitasAplikasiTab />);
 
     const appNameInput = screen.getByLabelText(/nama aplikasi/i) as HTMLInputElement;
@@ -255,12 +290,20 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     fireEvent.change(appNameInput, { target: { value: 'SIDATA TEST' } });
     fireEvent.click(screen.getByRole('button', { name: /simpan identitas/i }));
 
+    // Modal konfirmasi harus muncul sebelum menyimpan
+    expect(screen.getByText(/konfirmasi simpan identitas/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /ya, simpan permanen/i }));
+
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem(IDENTITY_STORAGE_KEY) || '{}');
       expect(stored.appName).toBe('SIDATA TEST');
     });
 
     fireEvent.click(screen.getByRole('button', { name: /reset ke default/i }));
+
+    // Modal konfirmasi reset harus muncul
+    expect(screen.getByText(/konfirmasi reset identitas/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /ya, reset default/i }));
 
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem(IDENTITY_STORAGE_KEY) || '{}');

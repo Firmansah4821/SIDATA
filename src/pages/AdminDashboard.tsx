@@ -23,7 +23,8 @@ import CalendarView from '@/components/sidata/CalendarView';
 import AdminTable from '@/components/sidata/AdminTable';
 import InputForm from '@/components/sidata/InputForm';
 import SidataToast, { showSidataToast } from '@/components/sidata/Toast';
-import { DetailModal, ConfirmDeleteModal } from '@/components/sidata/Modals';
+import { DetailModal, ConfirmDeleteModal, ConfirmActionModal } from '@/components/sidata/Modals';
+import { LogOut } from 'lucide-react';
 import PengaturanHub, { type PengaturanTab } from '@/components/sidata/PengaturanHub';
 import { DashboardSkeleton } from '@/components/sidata/LoadingSkeleton';
 import type { AuthState } from '@/hooks/useAuth';
@@ -106,6 +107,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
   const [detailRecord, setDetailRecord] = useState<SidataRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SidataRecord | null>(null);
   const [editRecord, setEditRecord] = useState<SidataRecord | null>(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   useIdleTimeout(async () => {
     markSessionExpired();
@@ -152,7 +154,12 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     showSidataToast(`Login berhasil\nSelamat datang, ${displayName}`, 'success');
   }, [loading]);
 
-  const handleLogout = () => {
+  const requestLogout = () => {
+    setLogoutConfirmOpen(true);
+  };
+
+  const confirmLogout = () => {
+    setLogoutConfirmOpen(false);
     const actor = auth.user
       ? {
           userId: auth.user.id,
@@ -377,7 +384,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
           onSelectLaporanType={() => {}}
           onAdminDashboard={() => {}}
           onOpenPengaturan={() => {}}
-          onLogout={() => {}}
+          onLogout={requestLogout}
         />
         <div className="relative flex-1 flex flex-col overflow-hidden min-w-0">
           <AppHeader
@@ -385,13 +392,24 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
             currentUser={displayName}
             avatarUrl={auth.profile?.avatar_url}
             onToggleSidebar={() => {}}
-            onLogout={() => {}}
+            onLogout={requestLogout}
           />
           <div className="flex-1 overflow-y-auto relative z-10">
             <DashboardSkeleton />
           </div>
         </div>
         <SidataToast />
+        <ConfirmActionModal
+          open={logoutConfirmOpen}
+          onClose={() => setLogoutConfirmOpen(false)}
+          onConfirm={confirmLogout}
+          title="Konfirmasi Keluar"
+          description="Apakah Anda yakin ingin keluar dari aplikasi SIDATA? Pastikan seluruh perubahan data telah tersimpan."
+          confirmLabel="Ya, Keluar"
+          cancelLabel="Batal"
+          variant="danger"
+          icon={<LogOut className="w-6 h-6" />}
+        />
       </div>
     );
   }
@@ -431,7 +449,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
           closeSidebarOnMobile();
         }}
         onOpenPengaturan={() => openPengaturan()}
-        onLogout={handleLogout}
+        onLogout={requestLogout}
       />
       {sidebarVisible && (
         <div
@@ -445,7 +463,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
           currentUser={displayName}
           avatarUrl={auth.profile?.avatar_url}
           onToggleSidebar={() => setSidebarVisible(!sidebarVisible)}
-          onLogout={handleLogout}
+          onLogout={requestLogout}
           onOpenProfile={() => openPengaturan('profil')}
           onSearchChange={setTopbarSearch}
           onSearchSubmit={(q, type) => {
@@ -462,7 +480,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
             <div className="animate-fade-in">
               <div className="mb-6">
                 <h2 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
-                  Dashboard Admin
+                  Dashboard
                 </h2>
                 <p className="text-sm text-muted-foreground mt-1">
                   Kelola dan pantau seluruh data {identity.appName} &mdash; {identity.institutionFull}.
@@ -477,7 +495,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
               records={records}
               loading={moduleDashboardLoading || !loadedTypes.has(moduleDashboardType)}
               onBack={() => setView('admin-dashboard')}
-              rootLabel="Dashboard Admin"
+              rootLabel="Dashboard"
             />
           )}
           {view === 'admin-kalender' && (
@@ -538,6 +556,17 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
+      />
+      <ConfirmActionModal
+        open={logoutConfirmOpen}
+        onClose={() => setLogoutConfirmOpen(false)}
+        onConfirm={confirmLogout}
+        title="Konfirmasi Keluar"
+        description="Apakah Anda yakin ingin keluar dari aplikasi SIDATA? Pastikan seluruh perubahan data telah tersimpan."
+        confirmLabel="Ya, Keluar"
+        cancelLabel="Batal"
+        variant="danger"
+        icon={<LogOut className="w-6 h-6" />}
       />
     </div>
   );

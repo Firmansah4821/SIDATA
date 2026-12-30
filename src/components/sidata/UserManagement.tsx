@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { UserPlus, Trash2, Pencil, Loader2, Users, Shield, Eye, EyeOff, AlertTriangle, Save } from 'lucide-react';
 import { showSidataToast } from '@/components/sidata/Toast';
+import { ConfirmActionModal } from '@/components/sidata/Modals';
 
 interface ManagedUser {
   user_id: string;
@@ -16,6 +17,7 @@ export default function UserManagement() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
+  const [confirmAddOpen, setConfirmAddOpen] = useState(false);
 
   const [newUsername, setNewUsername] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -92,7 +94,7 @@ export default function UserManagement() {
     setShowForm(false);
   };
 
-  const handleAddUser = async (e: React.FormEvent) => {
+  const handleAddUser = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUsername.trim() || !newPassword || !newFullName.trim()) return;
 
@@ -106,6 +108,11 @@ export default function UserManagement() {
       return;
     }
 
+    setConfirmAddOpen(true);
+  };
+
+  const executeAddUser = async () => {
+    setConfirmAddOpen(false);
     setFormLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -509,6 +516,18 @@ export default function UserManagement() {
           </div>
         </div>
       )}
+      <ConfirmActionModal
+        open={confirmAddOpen}
+        onClose={() => setConfirmAddOpen(false)}
+        onConfirm={executeAddUser}
+        title="Konfirmasi Tambah User"
+        description={`Apakah Anda yakin ingin menambahkan akun baru "${newFullName.trim()}" (${newUsername.trim()}) sebagai ${newRole === 'admin' ? 'Administrator' : 'Operator'}?`}
+        confirmLabel="Ya, Tambah User"
+        cancelLabel="Batal"
+        variant="primary"
+        icon={<UserPlus className="w-6 h-6" />}
+        loading={formLoading}
+      />
     </div>
   );
 }

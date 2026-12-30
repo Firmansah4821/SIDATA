@@ -6,11 +6,13 @@ import {
   applyIdentityToDocument,
   getAppIdentity,
   getResolvedLogo,
+  isInitialIdentitySynced,
   syncAppIdentityFromRemote,
 } from '@/lib/app-identity';
 
 export function useAppIdentity() {
   const [identity, setIdentity] = useState<AppIdentity>(() => getAppIdentity());
+  const [ready, setReady] = useState<boolean>(() => isInitialIdentitySynced());
 
   useEffect(() => {
     applyIdentityToDocument(identity);
@@ -18,8 +20,19 @@ export function useAppIdentity() {
 
   useEffect(() => {
     let active = true;
+
+    // Batas tunggu maksimal 1.4 detik agar perangkat baru tidak menampilkan kedipan logo default
+    const fallbackTimer = !isInitialIdentitySynced()
+      ? setTimeout(() => {
+          if (active) setReady(true);
+        }, 1400)
+      : undefined;
+
     syncAppIdentityFromRemote().then((synced) => {
-      if (active) setIdentity(synced);
+      if (!active) return;
+      setIdentity(synced);
+      setReady(true);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
     });
 
     const handleCustomUpdate = (e: Event) => {
@@ -29,11 +42,13 @@ export function useAppIdentity() {
       } else {
         setIdentity(getAppIdentity());
       }
+      setReady(true);
     };
 
     const handleStorage = (e: StorageEvent) => {
       if (e.key === IDENTITY_STORAGE_KEY) {
         setIdentity(getAppIdentity());
+        setReady(true);
       }
     };
 
@@ -41,6 +56,7 @@ export function useAppIdentity() {
     window.addEventListener('storage', handleStorage);
     return () => {
       active = false;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       window.removeEventListener(IDENTITY_UPDATED_EVENT, handleCustomUpdate);
       window.removeEventListener('storage', handleStorage);
     };
@@ -49,5 +65,6 @@ export function useAppIdentity() {
   return {
     identity,
     logoSrc: getResolvedLogo(identity),
+    ready,
   };
 }

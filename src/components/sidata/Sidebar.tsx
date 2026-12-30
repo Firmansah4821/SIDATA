@@ -191,7 +191,7 @@ export default function Sidebar({
                   activeView === 'admin-dashboard' || activeView === 'admin-module-dashboard'
                 )}
               />
-              <span>Dashboard Admin</span>
+              <span>Dashboard</span>
             </button>
 
             {/* Input Data — tertutup default */}
