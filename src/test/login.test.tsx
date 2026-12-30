@@ -85,6 +85,8 @@ describe('AuthPage — tampilan split-screen, validasi & pesan', () => {
     expect(screen.getByText('Selamat Datang')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'SIDATA' })).not.toBeInTheDocument();
     expect(screen.getByText('Sistem Informasi Data Pertanahan')).toBeInTheDocument();
+    expect(screen.getByText('KANTOR PERTANAHAN')).toBeInTheDocument();
+    expect(screen.getByText('KABUPATEN BIMA')).toBeInTheDocument();
     expect(screen.getByText('Masuk Cepat (Operator)')).toBeInTheDocument();
   });
 

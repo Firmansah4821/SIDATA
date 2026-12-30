@@ -21,7 +21,7 @@ export interface AppIdentity {
 export const DEFAULT_APP_IDENTITY: AppIdentity = {
   appName: 'SIDATA',
   appSubtitle: 'Sistem Informasi Data Pertanahan',
-  institutionShort: 'KANTOR PERTANAHAN KAB. BIMA',
+  institutionShort: 'KANTOR PERTANAHAN KABUPATEN BIMA',
   institutionFull: 'Kantor Pertanahan Kabupaten Bima',
   loginTitle: 'Selamat Datang',
   footerText: 'Akses sistem terlindungi • © 2026 SIDATA • Versi 1.0.0',

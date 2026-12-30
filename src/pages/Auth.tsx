@@ -28,6 +28,46 @@ const LOGIN_TIMEOUT_MS = 10000;
 const LOGIN_TIMEOUT = '__LOGIN_TIMEOUT__';
 
 /**
+ * Memastikan subjudul seperti "Sistem Informasi Dokumen & Arsip Pertanahan"
+ * terbagi rapi menjadi 2 baris ("Sistem Informasi Dokumen" / "& Arsip Pertanahan")
+ * seperti pada acuan desain, tanpa mengubah teks yang tersimpan di Identitas Aplikasi.
+ */
+function renderFormattedSubtitle(text: string) {
+  const ampIdx = text.indexOf(' & ');
+  if (ampIdx >= 14 && text.length - ampIdx >= 8) {
+    const line1 = text.slice(0, ampIdx).trim();
+    const line2 = `& ${text.slice(ampIdx + 3).trim()}`;
+    return (
+      <>
+        <span className="sm:whitespace-nowrap">{line1}</span>{' '}
+        <br />
+        <span>{line2}</span>
+      </>
+    );
+  }
+  return text;
+}
+
+/**
+ * Memastikan nama instansi singkat seperti "KANTOR PERTANAHAN KABUPATEN BIMA"
+ * atau "KANTOR PERTANAHAN KAB. BIMA" terbagi rapi menjadi 2 baris seimbang
+ * ("KANTOR PERTANAHAN" / "KABUPATEN BIMA") tanpa meninggalkan kata "BIMA" sendirian.
+ */
+function renderFormattedInstitution(text: string) {
+  const match = /^(.{10,}?)\s+((?:KABUPATEN|KAB\.?|KOTA)\s+.+)$/i.exec(text.trim());
+  if (match) {
+    return (
+      <>
+        <span>{match[1]}</span>{' '}
+        <br />
+        <span>{match[2]}</span>
+      </>
+    );
+  }
+  return text;
+}
+
+/**
  * Latar belakang arsitektural / geodetik halus (cincin konsentris, garis grid diagonal,
  * sumbu putus-putus horizontal, dan tanda '+' crosshair) mengikuti gambar acuan.
  */
@@ -196,12 +236,12 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
       <main className="relative z-10 w-full max-w-[820px] mx-auto animate-fade-in">
         <div className="rounded-2xl overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border border-slate-200/70 dark:border-emerald-950/60 grid grid-cols-1 lg:grid-cols-[1.16fr_0.94fr] min-h-[450px]">
           {/* ── PANEL KIRI: Identitas Instansi ATR/BPN + Animasi Gerbang Brankas Arsip ── */}
-          <section className="login-hero-atr relative overflow-hidden pl-7 sm:pl-8 pr-6 sm:pr-3 pt-6 sm:pt-7 pb-5 flex flex-col justify-between min-h-[290px] lg:min-h-[450px]">
+          <section className="login-hero-atr relative overflow-hidden pl-7 sm:pl-8 pr-5 sm:pr-2 pt-6 sm:pt-7 pb-5 flex flex-col justify-between min-h-[290px] lg:min-h-[450px]">
             {/* Konten Tengah: Kolom Logo & Teks Vertikal (kiri) + Brankas Arsip (kanan) */}
-            <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-between gap-5 sm:gap-1 my-auto py-1">
+            <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-between gap-5 sm:gap-0 my-auto py-1">
               {/* Identitas Instansi Vertikal (tanpa teks SIDATA besar) */}
-              <div className="flex flex-col items-center sm:items-start text-center sm:text-left w-full max-w-[230px] sm:max-w-[204px] shrink-0">
-                <div className="w-[86px] h-[86px] sm:w-[94px] sm:h-[94px] flex items-center justify-center sm:justify-start drop-shadow-[0_12px_24px_rgba(0,0,0,0.34)]">
+              <div className="flex flex-col items-center sm:items-start text-center sm:text-left w-full max-w-[240px] sm:max-w-[224px] shrink-0">
+                <div className="w-[82px] h-[82px] sm:w-[88px] sm:h-[88px] flex items-center justify-center sm:justify-start drop-shadow-[0_12px_24px_rgba(0,0,0,0.34)]">
                   <img
                     src={logoSrc}
                     alt={`Logo ${identity.institutionFull}`}
@@ -210,23 +250,23 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
                   />
                 </div>
 
-                <p className="text-[15.5px] sm:text-[16.5px] font-bold text-white leading-[1.32] tracking-[-0.01em] mt-5">
-                  {identity.appSubtitle}
+                <p className="text-[14.5px] sm:text-[15.5px] font-bold text-white leading-[1.35] tracking-[-0.01em] mt-3.5">
+                  {renderFormattedSubtitle(identity.appSubtitle)}
                 </p>
 
                 {/* Garis pemisah horizontal tipis bernuansa emas */}
                 <span
                   aria-hidden="true"
-                  className="block w-full max-w-[192px] h-[1px] my-3.5 bg-gradient-to-r from-[#d8b85e]/60 via-[#d8b85e]/45 to-[#d8b85e]/15"
+                  className="block w-full max-w-[205px] h-[1px] my-3 bg-gradient-to-r from-[#d6b85c]/65 via-[#d6b85c]/45 to-transparent"
                 />
 
-                <p className="text-[10.5px] sm:text-[11px] font-medium tracking-[0.11em] text-[#e8d9a8]/90 uppercase leading-[1.55]">
-                  {identity.institutionShort}
+                <p className="text-[10px] sm:text-[10.5px] font-medium tracking-[0.095em] text-[#e4d5a1]/90 uppercase leading-[1.55]">
+                  {renderFormattedInstitution(identity.institutionShort)}
                 </p>
               </div>
 
               {/* Ilustrasi Hidup Gerbang Brankas Arsip (SVG & CSS Keyframes Murni) */}
-              <div className="w-full max-w-[205px] sm:max-w-[222px] lg:max-w-[232px] sm:-mt-2 sm:-mr-2 flex items-center justify-center shrink-0">
+              <div className="w-full max-w-[200px] sm:max-w-[214px] lg:max-w-[218px] sm:-ml-4 sm:-mr-3 sm:-mt-2 flex items-center justify-center shrink-0">
                 <ArchiveVaultAnimation />
               </div>
             </div>

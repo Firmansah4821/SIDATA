@@ -361,7 +361,7 @@ export default function IdentitasAplikasiTab() {
                 type="text"
                 value={institutionShort}
                 onChange={(e) => setInstitutionShort(e.target.value)}
-                placeholder="KANTOR PERTANAHAN KAB. BIMA"
+                placeholder="KANTOR PERTANAHAN KABUPATEN BIMA"
                 maxLength={80}
                 className={inputClass}
               />
