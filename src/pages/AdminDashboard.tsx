@@ -13,8 +13,8 @@ import {
 import { exportToExcel, exportSingleToExcel } from '@/lib/excel-export';
 import { logAudit } from '@/lib/audit-logger';
 import { useIdleTimeout, markSessionExpired } from '@/hooks/useIdleTimeout';
-import { useAppIdentity } from '@/hooks/useAppIdentity';
 import { ensureQuickOperatorProvisioned } from '@/lib/app-identity';
+import { supabase, isSupabaseConfigured } from '@/integrations/supabase/client';
 import AppHeader from '@/components/sidata/AppHeader';
 import Sidebar from '@/components/sidata/Sidebar';
 import StatsTable from '@/components/sidata/StatsTable';
@@ -51,7 +51,6 @@ function getInitialPengaturanFromPath(): { isPengaturan: boolean; tab: Pengatura
 }
 
 export default function AdminDashboard({ auth }: AdminDashboardProps) {
-  const { identity } = useAppIdentity();
   const [records, setRecords] = useState<SidataRecord[]>([]);
   const [stats, setStats] = useState<Record<DataType, number>>({
     surat_masuk: 0,
@@ -82,7 +81,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
   const [kalenderType, setKalenderType] = useState<DataType>('surat_masuk');
   const [kalenderLoading, setKalenderLoading] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [topbarSearch, setTopbarSearch] = useState('');
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
 
   // Sinkronkan URL untuk halaman Pengaturan & tab aktif
   useEffect(() => {
@@ -148,6 +147,25 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     void ensureQuickOperatorProvisioned();
   }, []);
 
+  // Real-time sinkronisasi angka total & log aktivitas saat data ditambah/diubah/dihapus
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const channel = supabase
+      .channel('sidata-admin-dashboard-rt')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'sidata_records' },
+        () => {
+          void loadStatsOnly().then(setStats);
+          setActivityRefreshKey((k) => k + 1);
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
   useEffect(() => {
     if (loading) return;
     const displayName = auth.profile?.full_name || auth.profile?.username || 'Administrator';
@@ -195,6 +213,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
       recomputeConflictsForDate(String(target.tanggal_perjalanan)).catch(() => {});
     }
     void loadStatsOnly().then(setStats);
+    setActivityRefreshKey((k) => k + 1);
     logAudit('delete', 'record', target.id, { type_label: typeLabels[target.type] }).catch(() => {});
   };
 
@@ -256,6 +275,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
       setRecords((prev) => [result, ...prev.filter((r) => r.id !== result.id)]);
       setStats((prev) => ({ ...prev, [inputType]: (prev[inputType] || 0) + 1 }));
       void loadStatsOnly().then(setStats);
+      setActivityRefreshKey((k) => k + 1);
       setView('admin-dashboard');
       showSidataToast('Data berhasil dikirim', 'success');
     }
@@ -465,28 +485,16 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
           onToggleSidebar={() => setSidebarVisible(!sidebarVisible)}
           onLogout={requestLogout}
           onOpenProfile={() => openPengaturan('profil')}
-          onSearchChange={setTopbarSearch}
-          onSearchSubmit={(q, type) => {
-            setTopbarSearch(q);
-            if (type) setLaporanType(type);
-            setLaporanSubmenuOpen(false);
-            setView('admin-laporan');
-            closeSidebarOnMobile();
-          }}
-          searchHint="Tekan Enter untuk mencari di Laporan"
         />
-        <main className="flex-1 overflow-y-auto p-5 sm:p-7 relative z-10">
+        <main className="flex-1 overflow-y-auto p-5 sm:p-6 relative z-10">
           {view === 'admin-dashboard' && (
             <div className="animate-fade-in">
-              <div className="mb-6">
-                <h2 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
-                  Dashboard
-                </h2>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Kelola dan pantau seluruh data {identity.appName} &mdash; {identity.institutionFull}.
-                </p>
-              </div>
-              <StatsTable stats={stats} onSelectType={handleOpenModuleDashboard} />
+              <StatsTable
+                stats={stats}
+                onSelectType={handleOpenModuleDashboard}
+                onViewAllLogs={() => openPengaturan('log-aktivitas')}
+                activityRefreshKey={activityRefreshKey}
+              />
             </div>
           )}
           {view === 'admin-module-dashboard' && (
@@ -523,7 +531,6 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
               records={records}
               activeType={laporanType}
               loading={laporanLoading}
-              searchQuery={topbarSearch}
               onViewDetail={handleViewDetail}
               onExport={handleExport}
               onExportExcel={handleExportExcel}

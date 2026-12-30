@@ -8,7 +8,7 @@ import {
 } from '@/lib/sidata-store';
 import { logAudit } from '@/lib/audit-logger';
 import { useIdleTimeout, markSessionExpired } from '@/hooks/useIdleTimeout';
-import { useAppIdentity } from '@/hooks/useAppIdentity';
+import { supabase, isSupabaseConfigured } from '@/integrations/supabase/client';
 import AppHeader from '@/components/sidata/AppHeader';
 import Sidebar from '@/components/sidata/Sidebar';
 import StatsTable from '@/components/sidata/StatsTable';
@@ -29,7 +29,6 @@ interface UserDashboardProps {
 }
 
 export default function UserDashboard({ auth }: UserDashboardProps) {
-  const { identity } = useAppIdentity();
   const [records, setRecords] = useState<SidataRecord[]>([]);
   const [stats, setStats] = useState<Record<DataType, number>>({
     surat_masuk: 0,
@@ -52,6 +51,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
   const [kalenderType, setKalenderType] = useState<DataType>('surat_masuk');
   const [kalenderLoading, setKalenderLoading] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
 
   useIdleTimeout(async () => {
     markSessionExpired();
@@ -124,6 +124,24 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const channel = supabase
+      .channel('sidata-user-dashboard-rt')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'sidata_records' },
+        () => {
+          void loadStatsOnly().then(setStats);
+          setActivityRefreshKey((k) => k + 1);
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
+  useEffect(() => {
     if (loading) return;
     const displayName = auth.profile?.full_name || auth.profile?.username || 'Operator';
     showSidataToast(`Login berhasil\nSelamat datang, ${displayName}`, 'success');
@@ -172,6 +190,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     setRecords((prev) => [result, ...prev.filter((r) => r.id !== result.id)]);
     setStats((prev) => ({ ...prev, [inputType]: (prev[inputType] || 0) + 1 }));
     void loadStatsOnly().then(setStats);
+    setActivityRefreshKey((k) => k + 1);
     setView('dashboard');
     showSidataToast('Data berhasil dikirim', 'success');
   };
@@ -229,19 +248,6 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     );
   }
 
-  const handleTopbarSearchSubmit = async (_query: string, type?: DataType) => {
-    const target = type || kalenderType;
-    if (!type) return;
-    setKalenderType(target);
-    setView('kalender');
-    closeSidebarOnMobile();
-    if (!loadedTypes.has(target)) {
-      setKalenderLoading(true);
-      await loadTypeIfNeeded(target);
-      setKalenderLoading(false);
-    }
-  };
-
   return (
     <div className="h-screen w-screen flex overflow-hidden bg-background">
       <Sidebar
@@ -292,21 +298,15 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
             setView('profil');
             closeSidebarOnMobile();
           }}
-          onSearchSubmit={handleTopbarSearchSubmit}
-          searchHint="Data tidak ditemukan"
         />
-        <main className="flex-1 overflow-y-auto p-5 sm:p-7 relative z-10">
+        <main className="flex-1 overflow-y-auto p-5 sm:p-6 relative z-10">
           {view === 'dashboard' && (
             <div className="animate-fade-in">
-              <div className="mb-6">
-                <h2 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
-                  Dashboard
-                </h2>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Ringkasan data {identity.appName} &mdash; {identity.institutionFull}.
-                </p>
-              </div>
-              <StatsTable stats={stats} onSelectType={handleOpenModuleDashboard} />
+              <StatsTable
+                stats={stats}
+                onSelectType={handleOpenModuleDashboard}
+                activityRefreshKey={activityRefreshKey}
+              />
             </div>
           )}
           {view === 'module-dashboard' && (

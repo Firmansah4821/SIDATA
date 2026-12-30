@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import AdminTable from '@/components/sidata/AdminTable';
+import AppHeader from '@/components/sidata/AppHeader';
 import Sidebar from '@/components/sidata/Sidebar';
+import StatsTable from '@/components/sidata/StatsTable';
 import AuthPage from '@/pages/Auth';
 import IdentitasAplikasiTab from '@/components/sidata/IdentitasAplikasiTab';
 import {
@@ -309,5 +311,64 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
       const stored = JSON.parse(localStorage.getItem(IDENTITY_STORAGE_KEY) || '{}');
       expect(stored.appName).toBe(DEFAULT_APP_IDENTITY.appName);
     });
+  });
+
+  it('AppHeader menghapus kolom Cari Surat dan menampilkan Dashboard Eksekutif beserta lencana instansi', () => {
+    render(
+      <AppHeader
+        isAdmin={true}
+        currentUser="Admin"
+        onToggleSidebar={vi.fn()}
+        onLogout={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByPlaceholderText(/cari surat/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Dashboard Eksekutif')).toBeInTheDocument();
+    expect(screen.getByText('Kantor Pertanahan Kabupaten Bima')).toBeInTheDocument();
+    expect(screen.getByLabelText('Toggle menu navigasi')).toBeInTheDocument();
+    expect(screen.getByLabelText('Menu akun pengguna')).toBeInTheDocument();
+  });
+
+  it('Dashboard Eksekutif menampilkan Hero Banner total real-time, 8 kartu Header Strip Mini (Klik Grafik), dan Log Aktivitas tanpa grafik donat', () => {
+    const onSelectType = vi.fn();
+    const onViewAllLogs = vi.fn();
+
+    render(
+      <StatsTable
+        stats={{
+          surat_masuk: 277,
+          surat_keluar: 29,
+          buku_tamu: 91,
+          inventaris_dokumen: 780,
+          pengajuan_bpn: 0,
+          perjalanan_dinas: 96,
+          agenda_rapat: 34,
+          lembur: 15,
+        }}
+        onSelectType={onSelectType}
+        onViewAllLogs={onViewAllLogs}
+      />
+    );
+
+    // 1. Hero Banner Eksekutif
+    expect(screen.getByText('Rekapitulasi Arsip & Data Pertanahan')).toBeInTheDocument();
+    expect(screen.getByText('1.322')).toBeInTheDocument();
+    expect(screen.getByText('Total Data Terarsip')).toBeInTheDocument();
+
+    // 2. 8 kartu Header Strip Mini dengan tombol "Klik Grafik"
+    const klikGrafikButtons = screen.getAllByText('Klik Grafik');
+    expect(klikGrafikButtons).toHaveLength(8);
+    expect(screen.queryByText('Grafik →')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /surat masuk/i }));
+    expect(onSelectType).toHaveBeenCalledWith('surat_masuk');
+
+    // 3. Grafik Donat / Distribusi Data sudah dihapus total & diganti Log Aktivitas Terbaru
+    expect(screen.queryByText(/distribusi data/i)).not.toBeInTheDocument();
+    expect(screen.getByText('LOG AKTIVITAS TERBARU')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /lihat semua/i }));
+    expect(onViewAllLogs).toHaveBeenCalledTimes(1);
   });
 });

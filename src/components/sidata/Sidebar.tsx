@@ -69,29 +69,29 @@ export default function Sidebar({
   const navItemClass = (isActive: boolean, isOpen = false) =>
     `relative w-full text-left px-3.5 py-2.5 text-[14px] flex items-center gap-3 rounded-xl transition-all duration-200 ${
       isActive
-        ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]'
+        ? 'bg-gradient-to-r from-[#133b28] via-[#173f2a] to-[#2e3a1c] text-[#f7eed4] font-semibold border border-[#c6a348]/55 shadow-[inset_0_1px_0_rgba(255,236,178,0.14)]'
         : isOpen
-          ? 'sidata-nav-open text-white font-semibold'
-          : 'text-white/70 font-medium hover:bg-white/[0.06] hover:text-white'
+          ? 'sidata-nav-open text-[#f7eed4] font-semibold border border-[#c6a348]/25'
+          : 'text-white/75 font-medium border border-transparent hover:bg-white/[0.06] hover:text-white'
     }`;
 
   const activeIndicator = (isActive: boolean) =>
     isActive ? (
       <span
         aria-hidden="true"
-        className="absolute left-0 top-1/2 -translate-y-1/2 w-[3.5px] h-6 rounded-r-full bg-primary shadow-[0_0_12px_hsl(var(--primary))]"
+        className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[#d8b454] shadow-[0_0_10px_rgba(216,180,84,0.65)]"
       />
     ) : null;
 
   const subItemClass = (isActive: boolean) =>
     `text-left pl-9 pr-3 py-2 text-[13px] flex items-center gap-2.5 rounded-lg transition-all duration-200 ${
       isActive
-        ? 'sidata-nav-sub-active text-white font-semibold'
-        : 'text-white/60 hover:text-white hover:bg-white/[0.07]'
+        ? 'sidata-nav-sub-active font-semibold'
+        : 'text-white/65 hover:text-white hover:bg-white/[0.07]'
     }`;
 
   const iconCls = (isActive: boolean) =>
-    `w-[18px] h-[18px] shrink-0 transition-colors ${isActive ? 'text-primary' : 'text-white/75'}`;
+    `w-[18px] h-[18px] shrink-0 transition-colors ${isActive ? 'text-[#e0be62]' : 'text-white/70'}`;
 
   const chevron = (open: boolean) =>
     open ? (
@@ -108,7 +108,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`sidata-sidebar w-[264px] shrink-0 flex flex-col fixed inset-y-0 left-0 z-[999] transition-transform duration-300 md:static md:z-auto ${
+      className={`sidata-sidebar w-[260px] shrink-0 flex flex-col fixed inset-y-0 left-0 z-[999] transition-transform duration-300 md:static md:z-auto border-r border-white/[0.06] ${
         visible ? 'translate-x-0' : '-translate-x-full md:hidden'
       }`}
     >
@@ -123,7 +123,7 @@ export default function Sidebar({
           <h1 className="text-[22px] font-extrabold tracking-wide leading-none text-white truncate">
             {identity.appName}
           </h1>
-          <p className="text-[10px] text-white/60 mt-1 font-medium truncate tracking-[0.01em]">
+          <p className="text-[10px] text-white/65 mt-1 font-medium truncate tracking-[0.01em]">
             {identity.appSubtitle}
           </p>
         </div>
@@ -266,14 +266,14 @@ export default function Sidebar({
         )}
       </nav>
 
-      {/* Bottom Active Role + Logout Footer (sesuai Gambar 1) */}
+      {/* Bottom Active Role + Logout Footer */}
       <div className="p-3 border-t border-white/[0.08]">
-        <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] px-3 py-2.5 flex items-center justify-between gap-2">
+        <div className="rounded-xl bg-white/[0.03] border border-[#c6a348]/25 px-3 py-2.5 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-white/50">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-white/55">
               Peran Aktif
             </p>
-            <p className="text-xs font-extrabold uppercase tracking-[0.03em] text-white truncate mt-0.5">
+            <p className="text-xs font-extrabold uppercase tracking-[0.03em] text-[#f5ebd0] truncate mt-0.5">
               {isAdmin ? 'Administrator' : 'Operator'}
             </p>
           </div>
@@ -281,7 +281,7 @@ export default function Sidebar({
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-500/45 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 text-[11px] font-bold tracking-wide transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-400/45 bg-rose-500/12 text-rose-200 hover:bg-rose-500/22 hover:text-white text-[11px] font-bold tracking-wide transition-colors whitespace-nowrap shrink-0"
               title="Keluar dari aplikasi"
             >
               <LogOut className="w-3.5 h-3.5" />

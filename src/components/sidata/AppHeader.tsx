@@ -4,24 +4,11 @@ import {
   CalendarDays,
   LogOut,
   Palette,
-  Search,
-  ArrowRight,
   UserCircle,
 } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import ThemePanel from './ThemePanel';
-import { DataType, typeLabels } from '@/lib/sidata-config';
-
-const ALL_TYPES: DataType[] = [
-  'surat_masuk',
-  'surat_keluar',
-  'buku_tamu',
-  'inventaris_dokumen',
-  'pengajuan_bpn',
-  'perjalanan_dinas',
-  'agenda_rapat',
-  'lembur',
-];
+import { useAppIdentity } from '@/hooks/useAppIdentity';
 
 interface AppHeaderProps {
   isAdmin: boolean;
@@ -30,9 +17,7 @@ interface AppHeaderProps {
   onToggleSidebar: () => void;
   onLogout: () => void;
   onOpenProfile?: () => void;
-  onSearchChange?: (query: string) => void;
-  onSearchSubmit?: (query: string, type?: DataType) => void;
-  searchHint?: string;
+  pageTitle?: string;
 }
 
 function getInitials(name?: string): string {
@@ -50,16 +35,12 @@ export default function AppHeader({
   onToggleSidebar,
   onLogout,
   onOpenProfile,
-  onSearchChange,
-  onSearchSubmit,
-  searchHint,
+  pageTitle = 'Dashboard Eksekutif',
 }: AppHeaderProps) {
+  const { identity } = useAppIdentity();
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLDivElement>(null);
   const paletteRef = useRef<HTMLButtonElement>(null);
   const themePanelRef = useRef<HTMLDivElement>(null);
 
@@ -68,11 +49,6 @@ export default function AppHeader({
     month: 'long',
     year: 'numeric',
   });
-
-  const trimmed = query.trim().toLowerCase();
-  const matches = trimmed
-    ? ALL_TYPES.filter((t) => typeLabels[t].toLowerCase().includes(trimmed))
-    : [];
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -95,33 +71,12 @@ export default function AppHeader({
     return () => document.removeEventListener('mousedown', handler);
   }, [themeOpen]);
 
-  const handleQueryChange = (value: string) => {
-    setQuery(value);
-    setSearchOpen(true);
-    onSearchChange?.(value);
-  };
-
-  const submitSearch = (type?: DataType) => {
-    const q = query.trim();
-    if (!q) return;
-    onSearchSubmit?.(q, type);
-    setSearchOpen(false);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      submitSearch(matches[0]);
-    } else if (e.key === 'Escape') {
-      setSearchOpen(false);
-    }
-  };
-
   const initials = getInitials(currentUser);
+  const institutionBadge = identity.institutionFull || 'Kantor Pertanahan Kabupaten Bima';
 
   return (
-    <header className="relative h-[66px] px-4 md:px-6 bg-card border-b border-border/80 flex items-center justify-between gap-3 flex-shrink-0 z-[100]">
-      {/* Left: hamburger + crisp search box */}
+    <header className="relative h-[68px] px-4 md:px-7 bg-[#fdfbf7] dark:bg-card border-b border-[#e6e0d4] dark:border-border/80 flex items-center justify-between gap-3 flex-shrink-0 z-[100]">
+      {/* Left: sidebar toggle + Executive Dashboard title + dark emerald-gold institution pill */}
       <div className="relative flex items-center gap-3 flex-1 min-w-0">
         <button
           onClick={onToggleSidebar}
@@ -132,52 +87,26 @@ export default function AppHeader({
           <Menu className="w-5 h-5" />
         </button>
 
-        <div ref={searchRef} className="relative w-full max-w-[340px] min-w-0">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => handleQueryChange(e.target.value)}
-            onFocus={() => setSearchOpen(true)}
-            onBlur={() => setTimeout(() => setSearchOpen(false), 140)}
-            onKeyDown={handleKeyDown}
-            placeholder="Cari Surat..."
-            aria-label="Cari data"
-            className="w-full h-10 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:bg-card focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-all"
-          />
-
-          {searchOpen && query.trim() && (
-            <div className="absolute top-[calc(100%+8px)] left-0 w-full min-w-[250px] bg-card border border-border rounded-xl shadow-xl z-[60] overflow-hidden animate-slide-up">
-              {matches.length > 0 ? (
-                matches.map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      submitSearch(type);
-                    }}
-                    className="w-full px-4 py-2.5 text-left text-sm flex items-center justify-between gap-3 text-foreground hover:bg-muted transition-colors"
-                  >
-                    <span className="truncate">{typeLabels[type]}</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                  </button>
-                ))
-              ) : (
-                <div className="px-4 py-3 text-xs text-muted-foreground">
-                  {searchHint || 'Data tidak ditemukan'}
-                </div>
-              )}
-            </div>
-          )}
+        <div className="flex items-center gap-3 min-w-0 flex-wrap sm:flex-nowrap">
+          <h1 className="text-[19px] sm:text-[21px] leading-tight font-extrabold tracking-tight text-[#121c17] dark:text-foreground whitespace-nowrap truncate">
+            {pageTitle}
+          </h1>
+          <span
+            className="hidden sm:inline-flex items-center px-3.5 py-1 rounded-full text-[11.5px] font-semibold text-white tracking-[0.01em] whitespace-nowrap shrink-0 shadow-[0_2px_8px_-3px_rgba(9,56,36,0.5)]"
+            style={{
+              background: 'linear-gradient(95deg, #0d432c 0%, #1c4c2a 54%, #6e591d 100%)',
+            }}
+          >
+            {institutionBadge}
+          </span>
         </div>
       </div>
 
-      {/* Right: date, notifications, theme palette, avatar */}
+      {/* Right: dark emerald date pill, notification bell, palette/sync icon, user avatar */}
       <div className="relative flex items-center gap-1.5 md:gap-2.5 shrink-0">
-        <div className="hidden sm:flex items-center gap-2 h-9 px-2.5 rounded-lg">
-          <CalendarDays className="w-4 h-4 text-primary" />
-          <span className="text-[13px] font-semibold text-foreground/85 whitespace-nowrap">
+        <div className="hidden md:inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-[#0d3a27] text-white shadow-[0_2px_8px_-3px_rgba(8,46,30,0.45)]">
+          <CalendarDays className="w-4 h-4 text-[#e0be62] shrink-0" />
+          <span className="text-[12.5px] font-semibold whitespace-nowrap tabular-nums">
             {todayDate}
           </span>
         </div>
@@ -196,7 +125,7 @@ export default function AppHeader({
           aria-label="Tema & Warna"
           aria-expanded={themeOpen}
         >
-          <Palette className="w-[18px] h-[18px] text-primary" />
+          <Palette className="w-[18px] h-[18px] text-[#3c4a44] dark:text-primary" />
         </button>
         {themeOpen && (
           <div ref={themePanelRef} className="absolute top-full right-0 mt-2">
@@ -208,7 +137,7 @@ export default function AppHeader({
           <button
             onClick={() => setDropdownOpen(!dropdownOpen)}
             aria-label="Menu akun pengguna"
-            className="w-9 h-9 rounded-full overflow-hidden bg-primary text-primary-foreground flex items-center justify-center text-xs font-extrabold tracking-wide shadow-sm ring-2 ring-primary/15 hover:opacity-95 transition-all active:scale-95"
+            className="w-9 h-9 rounded-full overflow-hidden bg-[#0d432c] text-white flex items-center justify-center text-xs font-extrabold tracking-wide shadow-sm ring-2 ring-[#c6a348]/40 hover:opacity-95 transition-all active:scale-95"
           >
             {avatarUrl ? (
               <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
@@ -220,7 +149,7 @@ export default function AppHeader({
           {dropdownOpen && (
             <div className="absolute top-full right-0 mt-2 bg-card border border-border rounded-xl min-w-[205px] shadow-xl z-50 overflow-hidden animate-slide-up">
               <div className="px-4 py-3 border-b border-border flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full overflow-hidden bg-primary text-primary-foreground flex items-center justify-center text-xs font-extrabold flex-shrink-0">
+                <div className="w-9 h-9 rounded-full overflow-hidden bg-[#0d432c] text-white flex items-center justify-center text-xs font-extrabold flex-shrink-0">
                   {avatarUrl ? (
                     <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                   ) : (

@@ -6,49 +6,49 @@
 
 @layer base {
   :root {
-    --background: 210 25% 97%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 152 68% 36%;
+    --background: 40 30% 96%;
+    --foreground: 162 24% 11%;
+    --card: 40 43% 99%;
+    --card-foreground: 162 24% 11%;
+    --popover: 40 43% 99%;
+    --popover-foreground: 162 24% 11%;
+    --primary: 154 68% 24%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 210 24% 94%;
-    --secondary-foreground: 222 47% 20%;
-    --muted: 210 20% 94%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 152 40% 94%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 60%;
+    --secondary: 40 24% 93%;
+    --secondary-foreground: 162 24% 18%;
+    --muted: 40 22% 93%;
+    --muted-foreground: 160 9% 43%;
+    --accent: 152 34% 92%;
+    --accent-foreground: 162 24% 11%;
+    --destructive: 0 78% 54%;
     --destructive-foreground: 0 0% 100%;
-    --success: 152 68% 36%;
+    --success: 152 68% 32%;
     --success-foreground: 0 0% 100%;
-    --info: 199 89% 48%;
+    --info: 199 89% 44%;
     --info-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
+    --warning: 38 92% 46%;
     --warning-foreground: 0 0% 100%;
-    --border: 214 20% 89%;
-    --input: 214 20% 86%;
-    --ring: 152 68% 36%;
+    --border: 38 22% 87%;
+    --input: 38 20% 84%;
+    --ring: 154 68% 24%;
     --radius: 0.75rem;
-    --header-from: 221 83% 53%;
-    --header-to: 224 76% 42%;
-    --sidebar-background: 222 54% 10%;
-    --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 152 68% 36%;
-    --sidebar-primary-foreground: 210 40% 98%;
-    --sidebar-accent: 152 48% 18%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 218 40% 18%;
-    --sidebar-ring: 152 68% 36%;
-    /* SIDATA brand navy (sidebar + login panel) */
-    --navy-900: #0b1426;
-    --navy-800: #111c33;
-    --navy-700: #182745;
+    --header-from: 154 70% 16%;
+    --header-to: 41 72% 38%;
+    --sidebar-background: 158 68% 7%;
+    --sidebar-foreground: 40 30% 96%;
+    --sidebar-primary: 43 66% 56%;
+    --sidebar-primary-foreground: 158 68% 7%;
+    --sidebar-accent: 154 48% 15%;
+    --sidebar-accent-foreground: 42 75% 92%;
+    --sidebar-border: 155 34% 16%;
+    --sidebar-ring: 43 66% 56%;
+    /* SIDATA Executive Dark-Accent brand tones */
+    --navy-900: #051c14;
+    --navy-800: #08291d;
+    --navy-700: #0d3a29;
     /* Sidebar active highlight */
-    --sidebar-active-bg: rgba(255, 255, 255, 0.08);
-    --sidebar-active-fg: #ffffff;
+    --sidebar-active-bg: rgba(184, 151, 61, 0.14);
+    --sidebar-active-fg: #f7eed4;
   }
 
   .dark {
@@ -129,41 +129,43 @@
     animation: slideOutRight 0.25s ease-in forwards;
   }
 
-  /* ── SIDATA navy sidebar ── */
+  /* ── SIDATA Executive Dark-Accent sidebar (charcoal-emerald + warm gold accent) ── */
   .sidata-sidebar {
-    background: linear-gradient(180deg, #0c172b 0%, #0a1223 58%, #080f1e 100%);
+    background:
+      radial-gradient(120% 45% at 0% 100%, rgba(184, 146, 52, 0.09) 0%, transparent 65%),
+      linear-gradient(180deg, #062117 0%, #051a12 56%, #03120c 100%);
     color: #ffffff;
   }
 
-  /* Parent menu bersubmenu yang terbuka (bukan item aktif) — tint mengikuti aksen */
+  /* Parent menu bersubmenu yang terbuka (bukan item aktif) */
   .sidata-nav-open {
-    background-color: hsl(var(--primary) / 0.16);
+    background-color: rgba(212, 175, 85, 0.12);
   }
 
-  /* Submenu item aktif — tint mengikuti aksen */
+  /* Submenu item aktif */
   .sidata-nav-sub-active {
-    background-color: hsl(var(--primary) / 0.28);
+    background-color: rgba(212, 175, 85, 0.2);
+    color: #f9efc8;
   }
 
-  /* ── Statistic card with thin corner wave accent ── */
+  /* ── Executive Hero Banner (deep charcoal-emerald to warm antique gold) ── */
+  .executive-hero-banner {
+    background:
+      radial-gradient(62% 130% at 96% 52%, rgba(212, 154, 24, 0.88) 0%, rgba(154, 112, 20, 0.56) 36%, rgba(44, 72, 34, 0.22) 66%, transparent 88%),
+      radial-gradient(50% 95% at 10% 18%, rgba(6, 62, 40, 0.92) 0%, rgba(4, 38, 25, 0.95) 65%, transparent 100%),
+      linear-gradient(100deg, #042519 0%, #073825 42%, #1d4929 66%, #7d6219 88%, #b17d13 100%);
+    color: #ffffff;
+  }
+
+  /* ── Executive Header Strip Mini Stat Card ── */
   .stat-card {
     position: relative;
     overflow: hidden;
-    background: linear-gradient(160deg, hsl(var(--card)) 0%, hsl(var(--secondary)) 100%);
+    background: #fdfbf7;
   }
-  .stat-card::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 140px;
-    height: 104px;
-    background: linear-gradient(135deg, transparent 40%, var(--stat-color) 100%);
-    opacity: 0.18;
-    transition: opacity 0.2s;
-    pointer-events: none;
+  .dark .stat-card {
+    background: hsl(var(--card));
   }
-  .stat-card:hover::after { opacity: 0.34; }
 
   /* ── Login page (Split-Screen ATR/BPN Green + Warm Gold Glow + Architectural Grid Backdrop) ── */
   .login-bg {
