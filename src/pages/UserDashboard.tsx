@@ -16,13 +16,20 @@ import ModuleDashboard from '@/components/sidata/ModuleDashboard';
 import CalendarView from '@/components/sidata/CalendarView';
 import InputForm from '@/components/sidata/InputForm';
 import ProfileSection from '@/components/sidata/ProfileSection';
+import LogAktivitas from '@/components/sidata/LogAktivitas';
 import SidataToast, { showSidataToast } from '@/components/sidata/Toast';
 import { ConfirmActionModal } from '@/components/sidata/Modals';
 import { LogOut } from 'lucide-react';
 import { DashboardSkeleton } from '@/components/sidata/LoadingSkeleton';
 import type { AuthState } from '@/hooks/useAuth';
 
-type UserView = 'dashboard' | 'input' | 'profil' | 'module-dashboard' | 'kalender';
+type UserView =
+  | 'dashboard'
+  | 'input'
+  | 'profil'
+  | 'module-dashboard'
+  | 'kalender'
+  | 'log-aktivitas';
 
 interface UserDashboardProps {
   auth: AuthState & { signOut: () => Promise<void>; refreshProfile: () => Promise<void> };
@@ -304,10 +311,18 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
             <div className="animate-fade-in">
               <StatsTable
                 stats={stats}
+                isAdmin={false}
                 onSelectType={handleOpenModuleDashboard}
+                onViewAllLogs={() => setView('log-aktivitas')}
                 activityRefreshKey={activityRefreshKey}
               />
             </div>
+          )}
+          {view === 'log-aktivitas' && (
+            <LogAktivitas
+              canDelete={false}
+              onBack={() => setView('dashboard')}
+            />
           )}
           {view === 'module-dashboard' && (
             <ModuleDashboard

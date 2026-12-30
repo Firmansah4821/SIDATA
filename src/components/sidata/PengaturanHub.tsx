@@ -96,7 +96,7 @@ export default function PengaturanHub({ activeTab, onChangeTab, auth }: Pengatur
           </div>
         )}
 
-        {activeTab === 'log-aktivitas' && <LogAktivitas />}
+        {activeTab === 'log-aktivitas' && <LogAktivitas canDelete={auth.isAdmin} />}
         {activeTab === 'backup-restore' && <BackupRestore />}
         {activeTab === 'identitas' && <IdentitasAplikasiTab />}
       </div>

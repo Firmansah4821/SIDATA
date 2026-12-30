@@ -14,10 +14,14 @@ import {
   AlertTriangle,
   Info,
   X,
+  Trash2,
+  ArrowLeft,
 } from 'lucide-react';
-import { LOG_SETUP_SQL } from '@/lib/log-aktivitas-setup';
+import { LOG_SETUP_SQL, LOG_RLS_UPDATE_SQL } from '@/lib/log-aktivitas-setup';
 import { downloadTextFile } from '@/lib/sidata-backup';
 import { typeLabels, formFields, getSummary, type DataType, type SidataRecord } from '@/lib/sidata-config';
+import { ConfirmActionModal } from './Modals';
+import { showSidataToast } from './Toast';
 
 const setupPrimaryBtn =
   'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-primary text-primary-foreground hover:opacity-90 transition-opacity';
@@ -201,7 +205,12 @@ function extractChanges(obj: Record<string, unknown> | null): { field: string; b
   return out;
 }
 
-export default function LogAktivitas() {
+export interface LogAktivitasProps {
+  canDelete?: boolean;
+  onBack?: () => void;
+}
+
+export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasProps) {
   const [schema, setSchema] = useState<Schema | null>(null);
   const [rows, setRows] = useState<Record<string, any>[]>([]);
   const [total, setTotal] = useState(0);
@@ -218,18 +227,86 @@ export default function LogAktivitas() {
   const [copied, setCopied] = useState(false);
   const [recordSummaries, setRecordSummaries] = useState<Record<string, string>>({});
   const [selectedRow, setSelectedRow] = useState<Record<string, unknown> | null>(null);
+  const [usingFallbackRecords, setUsingFallbackRecords] = useState(false);
+  const [deleteTargetRow, setDeleteTargetRow] = useState<Record<string, unknown> | null>(null);
+  const [deleteAllConfirmOpen, setDeleteAllConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [rlsHelpOpen, setRlsHelpOpen] = useState(false);
+  const [copiedRls, setCopiedRls] = useState(false);
+
+  /** Fallback baca-saja dari sidata_records bila Operator belum dibukakan RLS SELECT pada log_aktivitas. */
+  const loadFallbackPage = useCallback(async (pageIndex: number) => {
+    const from = pageIndex * PAGE_SIZE;
+    const { data, count, error: recErr } = await supabase
+      .from('sidata_records')
+      .select('id, type, data, submitted_at, created_at', { count: 'exact' })
+      .order('submitted_at', { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+    if (recErr || !data) {
+      setRows([]);
+      setTotal(0);
+      return;
+    }
+    const mapped = data.map((r) => {
+      const raw = r.data;
+      const d = (
+        raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+      ) as Record<string, unknown>;
+      const typeKey = (r.type || (typeof d.type === 'string' ? d.type : '')) as DataType;
+      const actor =
+        (typeof d.operator === 'string' && d.operator.trim()) ||
+        (typeof d.petugas === 'string' && d.petugas.trim()) ||
+        (typeof d.penginput === 'string' && d.penginput.trim()) ||
+        'Operator';
+      const full = { ...d, id: r.id, type: typeKey } as unknown as SidataRecord;
+      let summary = '';
+      try {
+        const s = getSummary(full);
+        summary = /^[-|\s]*$/.test(s) ? '' : s;
+      } catch {
+        summary = '';
+      }
+      return {
+        id: r.id,
+        created_at: r.submitted_at || r.created_at,
+        nama_user: actor,
+        role: 'operator',
+        aksi: 'Tambah',
+        tabel: typeKey,
+        detail: summary || null,
+      };
+    });
+    setRows(mapped);
+    setTotal(count ?? mapped.length);
+  }, []);
 
   /** Probe skema + muat opsi filter + peta nama profil (sekali di awal / refresh). */
   const init = useCallback(async () => {
     setLoading(true);
     setError('');
     setNotice('');
+    setUsingFallbackRecords(false);
     try {
       const probe: any = await (supabase.from(TABLE as any) as any)
         .select('*', { count: 'exact' })
         .limit(1);
       if (probe.error) {
         if (isTableMissing(probe.error)) {
+          if (!canDelete) {
+            setUsingFallbackRecords(true);
+            setSchema({
+              id: 'id',
+              time: 'created_at',
+              user: null,
+              name: 'nama_user',
+              role: 'role',
+              action: 'aksi',
+              table: 'tabel',
+              detail: 'detail',
+            });
+            await loadFallbackPage(0);
+            return;
+          }
           // Tabel public.log_aktivitas belum ada → layar setup SQL
           setSetupNeeded(true);
           setSchema(null);
@@ -246,6 +323,24 @@ export default function LogAktivitas() {
       const totalCount = probe.count || 0;
       setTotal(totalCount);
       if (!totalCount || !probe.data || !probe.data.length) {
+        if (!canDelete) {
+          setUsingFallbackRecords(true);
+          setSchema({
+            id: 'id',
+            time: 'created_at',
+            user: null,
+            name: 'nama_user',
+            role: 'role',
+            action: 'aksi',
+            table: 'tabel',
+            detail: 'detail',
+          });
+          setAksiOptions(['Tambah']);
+          setTabelOptions([]);
+          setPenggunaOptions([]);
+          await loadFallbackPage(0);
+          return;
+        }
         setSchema(null);
         setRows([]);
         setAksiOptions([]);
@@ -330,6 +425,15 @@ export default function LogAktivitas() {
   /** Halaman data: count + .range + filter, terbaru dulu. */
   const fetchPage = useCallback(async () => {
     if (!schema) return;
+    if (usingFallbackRecords) {
+      setLoading(true);
+      try {
+        await loadFallbackPage(page);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     setLoading(true);
     setError('');
     setNotice('');
@@ -434,7 +538,7 @@ export default function LogAktivitas() {
     } finally {
       setLoading(false);
     }
-  }, [schema, filters, page]);
+  }, [schema, filters, page, usingFallbackRecords, loadFallbackPage]);
 
   useEffect(() => {
     init();
@@ -443,6 +547,71 @@ export default function LogAktivitas() {
   useEffect(() => {
     fetchPage();
   }, [fetchPage]);
+
+  const handleDeleteRow = async () => {
+    if (!canDelete || !schema?.id || !deleteTargetRow) return;
+    const rowId = deleteTargetRow[schema.id];
+    if (!rowId) return;
+    setDeleting(true);
+    try {
+      const res: any = await (supabase.from(TABLE as any) as any)
+        .delete()
+        .eq(schema.id, String(rowId))
+        .select(schema.id);
+      if (res.error || !res.data || res.data.length === 0) {
+        setDeleteTargetRow(null);
+        setRlsHelpOpen(true);
+        showSidataToast('Izin hapus log belum aktif di database. Jalankan SQL kebijakan RLS.', 'error');
+        return;
+      }
+      setDeleteTargetRow(null);
+      showSidataToast('Log aktivitas berhasil dihapus', 'success');
+      await init();
+    } catch {
+      setDeleteTargetRow(null);
+      setRlsHelpOpen(true);
+      showSidataToast('Gagal menghapus log aktivitas', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDeleteAll = async () => {
+    if (!canDelete || !schema?.id) return;
+    setDeleting(true);
+    try {
+      const res: any = await (supabase.from(TABLE as any) as any)
+        .delete()
+        .not(schema.id, 'is', null)
+        .select(schema.id);
+      if (res.error || !res.data || res.data.length === 0) {
+        setDeleteAllConfirmOpen(false);
+        setRlsHelpOpen(true);
+        showSidataToast('Izin hapus semua log belum aktif di database. Jalankan SQL kebijakan RLS.', 'error');
+        return;
+      }
+      setDeleteAllConfirmOpen(false);
+      showSidataToast(`Semua log aktivitas (${res.data.length} baris) berhasil dihapus`, 'success');
+      await init();
+    } catch {
+      setDeleteAllConfirmOpen(false);
+      setRlsHelpOpen(true);
+      showSidataToast('Gagal menghapus semua log aktivitas', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const copyRlsSql = async () => {
+    try {
+      await navigator.clipboard.writeText(LOG_RLS_UPDATE_SQL);
+      setCopiedRls(true);
+      setTimeout(() => setCopiedRls(false), 2000);
+      showSidataToast('SQL kebijakan RLS berhasil disalin', 'success');
+    } catch {
+      showSidataToast('Silakan salin SQL secara manual dari kotak teks', 'info');
+    }
+  };
 
   // Jaga halaman tetap dalam rentang total setelah filter berubah.
   useEffect(() => {
@@ -628,21 +797,48 @@ export default function LogAktivitas() {
     'w-full px-3 py-2.5 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all';
   const inputCls = selectCls;
 
+  const showAdminDeleteControls = canDelete && !usingFallbackRecords && Boolean(schema?.id);
+
   return (
     <div className="animate-fade-in">
       {/* Header */}
-      <div className="flex items-center gap-3.5 mb-6">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-400 to-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
-          <History className="w-6 h-6 text-white" />
+      <div className="flex flex-wrap items-center gap-3.5 mb-6">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Kembali</span>
+          </button>
+        )}
+        <div className="w-11 h-11 rounded-2xl bg-[#0d432c] flex items-center justify-center shadow-md shadow-[#0d432c]/20 shrink-0">
+          <History className="w-5 h-5 text-[#e0be62]" />
         </div>
         <div className="flex-1 min-w-0">
-          <h2 className="text-[26px] leading-tight font-extrabold text-foreground">Log Aktivitas</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">Riwayat aktivitas pengguna sistem</p>
+          <h2 className="text-[24px] leading-tight font-extrabold text-foreground">Log Aktivitas</h2>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            {canDelete
+              ? 'Riwayat aktivitas pengguna sistem — Administrator dapat menghapus per log atau hapus semua.'
+              : 'Riwayat aktivitas sistem (mode baca-saja untuk Operator).'}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-full font-medium tabular-nums">
-            {total} aktivitas
+            {total.toLocaleString('id-ID')} aktivitas
           </span>
+          {showAdminDeleteControls && total > 0 && (
+            <button
+              type="button"
+              onClick={() => setDeleteAllConfirmOpen(true)}
+              disabled={loading || deleting}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20 text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Hapus Semua</span>
+            </button>
+          )}
           <button
             onClick={init}
             disabled={loading}
@@ -770,6 +966,11 @@ export default function LogAktivitas() {
                   <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Aksi</th>
                   <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Tabel</th>
                   <th className="text-left px-4 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Detail</th>
+                  {showAdminDeleteControls && (
+                    <th className="text-center px-3 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider w-16">
+                      Hapus
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -809,6 +1010,22 @@ export default function LogAktivitas() {
                       <td className="px-4 py-3 text-xs text-muted-foreground max-w-[260px] truncate" title={detail}>
                         {detail}
                       </td>
+                      {showAdminDeleteControls && (
+                        <td
+                          className="px-3 py-2 text-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTargetRow(row)}
+                            title="Hapus baris log ini"
+                            aria-label={`Hapus log ${detail}`}
+                            className="p-1.5 rounded-lg text-destructive hover:bg-destructive/10 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -902,6 +1119,92 @@ export default function LogAktivitas() {
               <div className="flex items-start gap-4 pt-1 border-t border-border">
                 <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground shrink-0 mt-0.5">Detail</span>
                 <span className="text-foreground text-right leading-relaxed">{detailText(selectedRow)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Konfirmasi Hapus Per Log (Admin) */}
+      <ConfirmActionModal
+        open={!!deleteTargetRow}
+        onClose={() => setDeleteTargetRow(null)}
+        onConfirm={() => void handleDeleteRow()}
+        title="Konfirmasi Hapus Log"
+        description={`Apakah Anda yakin ingin menghapus baris log "${deleteTargetRow ? detailText(deleteTargetRow) : 'ini'}"? Data surat/arsip utama tidak akan terhapus.`}
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        variant="danger"
+        loading={deleting}
+        icon={<Trash2 className="w-6 h-6" />}
+      />
+
+      {/* Konfirmasi Hapus Semua Log (Admin) */}
+      <ConfirmActionModal
+        open={deleteAllConfirmOpen}
+        onClose={() => setDeleteAllConfirmOpen(false)}
+        onConfirm={() => void handleDeleteAll()}
+        title="Konfirmasi Hapus Semua Log"
+        description={`Apakah Anda yakin ingin menghapus SELURUH riwayat log aktivitas (${total.toLocaleString('id-ID')} baris)? Tindakan ini tidak dapat dibatalkan.`}
+        confirmLabel="Ya, Hapus Semua"
+        cancelLabel="Batal"
+        variant="danger"
+        loading={deleting}
+        icon={<Trash2 className="w-6 h-6" />}
+      />
+
+      {/* Panduan SQL RLS bila DELETE belum diaktifkan di Supabase */}
+      {rlsHelpOpen && (
+        <div
+          className="fixed inset-0 z-[1300] flex items-center justify-center bg-foreground/50 backdrop-blur-sm p-4 animate-fade-in"
+          onClick={() => setRlsHelpOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Aktifkan Kebijakan RLS Log Aktivitas"
+        >
+          <div
+            className="bg-card rounded-2xl shadow-2xl border border-border max-w-lg w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/30">
+              <h3 className="text-sm font-bold text-foreground">
+                Aktifkan Izin Hapus &amp; Baca Log di Supabase
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRlsHelpOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground"
+                aria-label="Tutup panduan SQL"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-sm">
+              <p className="text-muted-foreground leading-relaxed">
+                Database Supabase saat ini belum memiliki kebijakan hapus pada tabel{' '}
+                <code className="font-mono text-xs text-foreground">public.log_aktivitas</code>.
+                Salin SQL berikut lalu jalankan sekali di{' '}
+                <strong className="text-foreground">Supabase Dashboard → SQL Editor</strong>:
+              </p>
+              <pre className="p-3 rounded-xl bg-muted/60 border border-border text-[11px] font-mono overflow-x-auto max-h-48 text-foreground">
+                {LOG_RLS_UPDATE_SQL}
+              </pre>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void copyRlsSql()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 transition-opacity"
+                >
+                  {copiedRls ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedRls ? 'Tersalin!' : 'Salin SQL Kebijakan RLS'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRlsHelpOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold hover:bg-muted transition-colors"
+                >
+                  Tutup
+                </button>
               </div>
             </div>
           </div>

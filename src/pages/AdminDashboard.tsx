@@ -491,6 +491,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
             <div className="animate-fade-in">
               <StatsTable
                 stats={stats}
+                isAdmin={true}
                 onSelectType={handleOpenModuleDashboard}
                 onViewAllLogs={() => openPengaturan('log-aktivitas')}
                 activityRefreshKey={activityRefreshKey}

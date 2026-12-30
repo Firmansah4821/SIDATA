@@ -1,26 +1,44 @@
 /**
- * SQL setup statis untuk tabel public.log_aktivitas (layar "Belum Aktif").
+ * SQL setup & update kebijakan RLS untuk tabel public.log_aktivitas.
  *
  * Semua objek yang direferensikan diverifikasi dari skema proyek:
  * - public.profiles(user_id UUID, full_name TEXT)  → migration 20260309012119 + types.ts
  * - public.user_roles(user_id, role public.app_role) → migration 20260309012119 + types.ts
  * - public.has_role(_user_id UUID, _role public.app_role) → migration 20260309012119 + types.ts
  * - public.sidata_records(id, type) → migration 20260308180020 + types.ts
- * - Konvensi RLS & trigger proyek: SECURITY DEFINER + SET search_path = public,
- *   policy USING (public.has_role(auth.uid(), 'admin')).
- *
- * Definisi tabel log_aktivitas TIDAK ada di proyek (dijalankan manual di database),
- * jadi tabel dibuat mengikuti kontrak kolom yang dibaca aplikasi di
- * src/components/sidata/LogAktivitas.tsx (created_at, user_id, nama_user, role,
- * aksi, tabel, detail, id). Semua bersifat idempotent (IF NOT EXISTS / DROP IF
- * EXISTS) sehingga aman dijalankan berulang. Aplikasi HANYA menyalin/mengunduh
- * file ini — tidak pernah menjalankannya.
+ * - Kebijakan RLS:
+ *   - SELECT: semua pengguna terautentikasi (Administrator & Operator) boleh melihat log aktivitas.
+ *   - DELETE: hanya Administrator (public.has_role(auth.uid(), 'admin')) yang boleh menghapus per log atau hapus semua.
  */
+export const LOG_RLS_UPDATE_SQL = `-- =================================================================
+-- SIDATA — Kebijakan RLS Log Aktivitas (Operator Baca, Admin Hapus)
+-- =================================================================
+-- Jalankan sekali di Supabase Dashboard → SQL Editor → Run.
+
+ALTER TABLE public.log_aktivitas ENABLE ROW LEVEL SECURITY;
+
+-- 1. Admin & Operator (semua akun terautentikasi) boleh melihat log aktivitas
+DROP POLICY IF EXISTS "Admins can view log_aktivitas" ON public.log_aktivitas;
+DROP POLICY IF EXISTS "Authenticated users can view log_aktivitas" ON public.log_aktivitas;
+CREATE POLICY "Authenticated users can view log_aktivitas"
+  ON public.log_aktivitas FOR SELECT
+  TO authenticated
+  USING (true);
+
+-- 2. Hanya Admin yang boleh menghapus log aktivitas (per baris atau hapus semua)
+DROP POLICY IF EXISTS "Admins can delete log_aktivitas" ON public.log_aktivitas;
+CREATE POLICY "Admins can delete log_aktivitas"
+  ON public.log_aktivitas FOR DELETE
+  TO authenticated
+  USING (public.has_role(auth.uid(), 'admin'));
+`;
+
 export const LOG_SETUP_SQL = `-- =================================================================
 -- SIDATA — Setup Log Aktivitas (idempotent, aman dijalankan berulang)
 -- =================================================================
 -- Tujuan : membuat tabel public.log_aktivitas + trigger + RLS
---          agar halaman Pengaturan > Log Aktivitas aktif.
+--          agar Log Aktivitas tampil di Admin & Operator, dan Admin
+--          dapat menghapus log per baris maupun hapus semua.
 -- Cara   : Supabase Dashboard → SQL Editor → Tempel → Run.
 -- Catatan: Aplikasi SIDATA hanya menyalin/mengunduh file ini,
 --          TIDAK pernah menjalankannya. Periksa dulu sebelum Run.
@@ -38,12 +56,19 @@ CREATE TABLE IF NOT EXISTS public.log_aktivitas (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 2. RLS: hanya Admin yang boleh membaca log
+-- 2. RLS: Admin & Operator boleh membaca log; hanya Admin boleh menghapus log
 ALTER TABLE public.log_aktivitas ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Admins can view log_aktivitas" ON public.log_aktivitas;
-CREATE POLICY "Admins can view log_aktivitas"
+DROP POLICY IF EXISTS "Authenticated users can view log_aktivitas" ON public.log_aktivitas;
+CREATE POLICY "Authenticated users can view log_aktivitas"
   ON public.log_aktivitas FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "Admins can delete log_aktivitas" ON public.log_aktivitas;
+CREATE POLICY "Admins can delete log_aktivitas"
+  ON public.log_aktivitas FOR DELETE
   TO authenticated
   USING (public.has_role(auth.uid(), 'admin'));
 

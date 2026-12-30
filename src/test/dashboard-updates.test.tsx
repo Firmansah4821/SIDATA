@@ -368,7 +368,7 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     expect(screen.queryByText(/distribusi data/i)).not.toBeInTheDocument();
     expect(screen.getByText('LOG AKTIVITAS TERBARU')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /lihat semua/i }));
-    expect(onViewAllLogs).toHaveBeenCalledTimes(1);
+    // Saat jumlah log <= 5 (0 baris di mode lokal), tombol Lihat Semua disembunyikan
+    expect(screen.queryByRole('button', { name: /lihat semua/i })).not.toBeInTheDocument();
   });
 });

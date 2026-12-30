@@ -13,6 +13,7 @@ import RecentActivityCard from './RecentActivityCard';
 
 interface StatsTableProps {
   stats: Record<DataType, number>;
+  isAdmin?: boolean;
   onSelectType?: (type: DataType) => void;
   onViewAllLogs?: () => void;
   activityRefreshKey?: number;
@@ -42,6 +43,7 @@ const typeIconMap: Record<DataType, React.ReactNode> = {
 
 export default function StatsTable({
   stats,
+  isAdmin = false,
   onSelectType,
   onViewAllLogs,
   activityRefreshKey = 0,
@@ -126,11 +128,12 @@ export default function StatsTable({
         })}
       </div>
 
-      {/* 3. Bagian Bawah: Tabel Log Aktivitas Terbaru (menggantikan grafik donat) */}
+      {/* 3. Bagian Bawah: Tabel Log Aktivitas Terbaru (5 baris, Lihat Semua muncul bila > 5 baris) */}
       <RecentActivityCard
+        isAdmin={isAdmin}
         onViewAll={onViewAllLogs}
         refreshKey={total + activityRefreshKey}
-        limit={7}
+        limit={5}
       />
     </div>
   );
