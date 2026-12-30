@@ -3,25 +3,42 @@ import { supabase } from '@/integrations/supabase/client';
 export type AuditAction = 'create' | 'update' | 'delete' | 'login' | 'logout';
 export type AuditTargetType = 'record' | 'user' | 'profile' | 'session';
 
+export interface AuditActorSnapshot {
+  userId: string;
+  userName: string;
+}
+
 export async function logAudit(
   action: AuditAction,
   targetType: AuditTargetType,
   targetId?: string,
-  details?: Record<string, any>
+  details?: Record<string, unknown>,
+  actor?: AuditActorSnapshot
 ) {
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    let userId = actor?.userId;
+    let userName = actor?.userName;
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('full_name' as any)
-      .eq('user_id', user.id)
-      .maybeSingle();
+    if (!userId) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+      userId = user.id;
 
-    await supabase.from('audit_logs' as any).insert({
-      user_id: user.id,
-      user_name: (profile as any)?.full_name || user.email || 'Unknown',
+      if (!userName) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('full_name')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        userName = profile?.full_name || user.email || 'Unknown';
+      }
+    }
+
+    await supabase.from('audit_logs').insert({
+      user_id: userId,
+      user_name: userName || 'Unknown',
       action,
       target_type: targetType,
       target_id: targetId || null,

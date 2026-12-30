@@ -1,10 +1,8 @@
 import { useState, useCallback, useEffect } from 'react';
 import { DataType, SidataRecord, typeLabels } from '@/lib/sidata-config';
 import {
-  loadRecords,
   loadRecordsByType,
   addRecord,
-  getStats,
   loadStatsOnly,
   recomputeConflictsForDate,
 } from '@/lib/sidata-store';
@@ -58,12 +56,6 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     showSidataToast('Sesi habis karena tidak aktif selama 15 menit', 'info');
   }, !!auth.user);
 
-  const refreshRecords = useCallback(async () => {
-    const data = await loadRecords();
-    setRecords(data);
-    setStats(getStats(data));
-  }, []);
-
   const handleOpenModuleDashboard = useCallback(
     async (type: DataType) => {
       setModuleDashboardType(type);
@@ -75,6 +67,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
           const others = prev.filter((r) => r.type !== type);
           return [...others, ...data];
         });
+        setStats((prev) => ({ ...prev, [type]: data.length }));
         setLoadedTypes((prev) => new Set(prev).add(type));
         setModuleDashboardLoading(false);
       }
@@ -90,6 +83,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
         const others = prev.filter((r) => r.type !== type);
         return [...others, ...data];
       });
+      setStats((prev) => ({ ...prev, [type]: data.length }));
       setLoadedTypes((prev) => new Set(prev).add(type));
     },
     [loadedTypes]
@@ -132,10 +126,17 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     showSidataToast(`Login berhasil\nSelamat datang, ${displayName}`, 'success');
   }, [loading]);
 
-  const handleLogout = async () => {
-    await logAudit('logout', 'session');
-    await auth.signOut();
-    showSidataToast('Logout berhasil', 'info');
+  const handleLogout = () => {
+    const actor = auth.user
+      ? {
+          userId: auth.user.id,
+          userName:
+            auth.profile?.full_name || auth.profile?.username || auth.user.email || 'Operator',
+        }
+      : undefined;
+    // Catat audit logout di latar belakang agar tombol KELUAR langsung merespons instan.
+    void logAudit('logout', 'session', undefined, undefined, actor);
+    void auth.signOut();
   };
 
   const handleSubmitData = async (data: Record<string, unknown>) => {
@@ -156,11 +157,13 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
       showSidataToast('Gagal menyimpan data (response kosong). Coba lagi.', 'error');
       return;
     }
-    await logAudit('create', 'record', result.id, { type_label: typeLabels[inputType] });
+    void logAudit('create', 'record', result.id, { type_label: typeLabels[inputType] });
     if (inputType === 'perjalanan_dinas' && data.tanggal_perjalanan) {
       await recomputeConflictsForDate(String(data.tanggal_perjalanan));
     }
-    await refreshRecords();
+    setRecords((prev) => [result, ...prev.filter((r) => r.id !== result.id)]);
+    setStats((prev) => ({ ...prev, [inputType]: (prev[inputType] || 0) + 1 }));
+    void loadStatsOnly().then(setStats);
     setView('dashboard');
     showSidataToast('Data berhasil dikirim', 'success');
   };

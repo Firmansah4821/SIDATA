@@ -9,6 +9,9 @@ export interface AppIdentity {
   loginTitle: string;
   footerText: string;
   logoUrl: string | null;
+  quickOperatorEnabled: boolean;
+  quickOperatorUsername: string;
+  quickOperatorPassword: string;
   updatedAt?: string;
 }
 
@@ -20,6 +23,9 @@ export const DEFAULT_APP_IDENTITY: AppIdentity = {
   loginTitle: 'Selamat Datang',
   footerText: 'Akses sistem terlindungi • © 2026 SIDATA • Versi 1.0.0',
   logoUrl: null,
+  quickOperatorEnabled: true,
+  quickOperatorUsername: '',
+  quickOperatorPassword: '',
 };
 
 export const IDENTITY_STORAGE_KEY = 'sidata_app_identity_v1';
@@ -42,6 +48,14 @@ function normalizeIdentity(raw: Partial<AppIdentity> | null | undefined): AppIde
     loginTitle: cleanStr(raw.loginTitle, DEFAULT_APP_IDENTITY.loginTitle),
     footerText: cleanStr(raw.footerText, DEFAULT_APP_IDENTITY.footerText),
     logoUrl: typeof raw.logoUrl === 'string' && raw.logoUrl.trim() ? raw.logoUrl.trim() : null,
+    quickOperatorEnabled:
+      typeof raw.quickOperatorEnabled === 'boolean'
+        ? raw.quickOperatorEnabled
+        : DEFAULT_APP_IDENTITY.quickOperatorEnabled,
+    quickOperatorUsername:
+      typeof raw.quickOperatorUsername === 'string' ? raw.quickOperatorUsername.trim() : '',
+    quickOperatorPassword:
+      typeof raw.quickOperatorPassword === 'string' ? raw.quickOperatorPassword : '',
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
   };
 }

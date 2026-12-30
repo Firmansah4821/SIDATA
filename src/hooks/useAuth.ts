@@ -155,15 +155,15 @@ export function useAuth() {
     heldSessionDuringVerification = null;
     try {
       // Look up email by username using RPC (100% preserved existing logic)
-      const { data: email, error: rpcError } = await supabase.rpc('get_email_by_username' as any, { _username: username });
+      const { data: email, error: rpcError } = await supabase.rpc('get_email_by_username', { _username: username });
 
-      const loginEmail = !rpcError && email ? (email as string) : username;
+      const loginEmail = !rpcError && typeof email === 'string' && email ? email : username;
       const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
       if (error || !data.user) return error;
 
       // Deteksi peran pengguna secara otomatis dari tabel user_roles di database
       const { data: roles } = await supabase.from('user_roles').select('role').eq('user_id', data.user.id);
-      const isAdminUser = (roles || []).some((r: any) => r.role === 'admin');
+      const isAdminUser = (roles || []).some((r) => r.role === 'admin');
 
       // Rilis gerbang lalu terapkan sesi (navigasi satu kali ke dashboard sesuai peran).
       loginVerificationPending = false;
@@ -190,7 +190,19 @@ export function useAuth() {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    loginVerificationPending = false;
+    heldSessionDuringVerification = null;
+    // Langsung kosongkan state UI agar tombol KELUAR merespons instan tanpa jeda jaringan.
+    setState({ user: null, session: null, profile: null, isAdmin: false, loading: false });
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore network errors — local session already cleared
+      }
+    }
   };
 
   const refreshProfile = async () => {

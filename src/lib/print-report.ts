@@ -2,13 +2,22 @@ import { DataType, SidataRecord, formFields, getDetailFields, typeLabels } from 
 import { getAppIdentity, getResolvedLogo } from '@/lib/app-identity';
 import {
   buildFileDirectUrl,
+  buildFileOpenRedirectUrl,
   escapeHtmlAttribute,
   escapeHtmlText,
   getCleanStorageFileName,
+  isImageFileUrl,
 } from '@/lib/file-link-utils';
 import { showSidataToast } from '@/components/sidata/Toast';
 
-function formatDateDisplay(v: unknown): string {
+export interface ReportColumn {
+  id: string;
+  label: string;
+  isFile: boolean;
+  isDate?: boolean;
+}
+
+export function formatReportDate(v: unknown): string {
   if (v === null || v === undefined || v === '') return '-';
   const str = String(v);
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
@@ -16,17 +25,237 @@ function formatDateDisplay(v: unknown): string {
   return str;
 }
 
-function formatFileCell(val: unknown): string {
+export function buildClickableFileLinksHtml(val: unknown): string {
   if (!val) return '-';
   const arr = Array.isArray(val) ? val : [val];
-  const names = arr
+  const links = arr
     .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
     .map((v) => {
-      if (v.startsWith('data:image')) return 'Lampiran Foto';
-      const direct = buildFileDirectUrl(v);
-      return direct ? getCleanStorageFileName(direct) : v;
+      if (v.startsWith('data:image')) {
+        return `<span class="file-inline">🖼️ Lampiran Foto</span>`;
+      }
+      const directUrl = buildFileDirectUrl(v);
+      if (directUrl) {
+        const displayName = getCleanStorageFileName(directUrl);
+        const openUrl = buildFileOpenRedirectUrl(directUrl);
+        const icon = isImageFileUrl(directUrl) ? '🖼️' : '📄';
+        return `<a href="${escapeHtmlAttribute(openUrl)}" target="_blank" rel="noopener noreferrer" class="file-link">${icon} ${escapeHtmlText(displayName)}</a>`;
+      }
+      return `<span>${escapeHtmlText(v)}</span>`;
     });
-  return names.length > 0 ? names.map(escapeHtmlText).join('<br/>') : '-';
+  return links.length > 0 ? `<div class="file-list">${links.join('')}</div>` : '-';
+}
+
+export function buildLetterheadHtml(): string {
+  const identity = getAppIdentity();
+  const logo = getResolvedLogo(identity);
+  return `
+    <div class="letterhead">
+      <img src="${escapeHtmlAttribute(logo)}" alt="${escapeHtmlAttribute(identity.appName)}" class="logo" />
+      <div class="lh-text">
+        <div class="lh-app">${escapeHtmlText(identity.appName)} &mdash; ${escapeHtmlText(identity.appSubtitle)}</div>
+        <div class="lh-inst">${escapeHtmlText(identity.institutionFull)}</div>
+      </div>
+    </div>
+  `;
+}
+
+export function buildBaseReportStyles(orientation: 'landscape' | 'portrait', colCount = 8): string {
+  // Adaptive typography matching the Print sheet proportions cleanly on A4
+  const isDense = colCount >= 11;
+  const isMedium = colCount >= 8 && colCount < 11;
+  const thSize = isDense ? 8.5 : isMedium ? 9 : 9.5;
+  const tdSize = isDense ? 8.8 : isMedium ? 9.5 : 10;
+  const cellPad = isDense ? '5px 5px' : isMedium ? '5px 6px' : '6px 7px';
+
+  return `
+    @page { size: A4 ${orientation}; margin: 10mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+      color: #0f172a;
+      background: #ffffff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      font-size: 10.5px;
+      line-height: 1.42;
+    }
+    .letterhead {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-bottom: 9px;
+      margin-bottom: 12px;
+      border-bottom: 2px solid #0b4a2f;
+    }
+    .letterhead .logo {
+      width: 40px;
+      height: 40px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .lh-app {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #0b4a2f;
+      letter-spacing: 0.01em;
+    }
+    .lh-inst {
+      font-size: 11px;
+      font-weight: 600;
+      color: #475569;
+      margin-top: 1px;
+    }
+    .doc-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 10px;
+      color: #475569;
+      margin-bottom: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: auto;
+    }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
+    th {
+      background: #0b4a2f;
+      color: #ffffff;
+      font-weight: 700;
+      text-align: left;
+      padding: ${cellPad};
+      border: 1px solid #0b4a2f;
+      font-size: ${thSize}px;
+      text-transform: uppercase;
+      letter-spacing: 0.025em;
+      vertical-align: middle;
+    }
+    td {
+      padding: ${cellPad};
+      border: 1px solid #cbd5e1;
+      vertical-align: top;
+      word-break: normal;
+      overflow-wrap: break-word;
+      font-size: ${tdSize}px;
+      color: #0f172a;
+    }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    .num {
+      text-align: center;
+      width: 28px;
+      white-space: nowrap;
+    }
+    .col-date {
+      white-space: nowrap;
+    }
+    .col-file {
+      min-width: 112px;
+    }
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .file-link {
+      color: #0b4a2f;
+      text-decoration: underline;
+      font-weight: 600;
+      word-break: break-all;
+      display: inline-block;
+    }
+    .file-inline {
+      color: #0b4a2f;
+      font-weight: 600;
+    }
+    .detail-table th {
+      width: 210px;
+      background: #f1f5f9;
+      color: #334155;
+      border-color: #cbd5e1;
+      text-transform: none;
+      font-size: 10.5px;
+    }
+    .detail-table td { font-size: 10.5px; }
+    .footer {
+      margin-top: 16px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      color: #64748b;
+    }
+  `;
+}
+
+export function buildReportBodyHtml(options: {
+  title: string;
+  columns: ReportColumn[];
+  items: SidataRecord[];
+  metaEntries: Array<{ label: string; value: string }>;
+}): string {
+  const identity = getAppIdentity();
+  const { title, columns, items, metaEntries } = options;
+
+  const headerCells = columns
+    .map((c) => {
+      const cls = c.isDate ? ' class="col-date"' : c.isFile ? ' class="col-file"' : '';
+      return `<th${cls}>${escapeHtmlText(c.label)}</th>`;
+    })
+    .join('');
+
+  const bodyRows = items
+    .map((item, idx) => {
+      const cells = columns
+        .map((c) => {
+          const val = item[c.id];
+          if (c.isFile) {
+            return `<td class="col-file">${buildClickableFileLinksHtml(val)}</td>`;
+          }
+          if (c.isDate) {
+            return `<td class="col-date">${escapeHtmlText(formatReportDate(val))}</td>`;
+          }
+          const hasVal = val !== null && val !== undefined && String(val).trim() !== '';
+          return `<td>${hasVal ? escapeHtmlText(String(val)) : '-'}</td>`;
+        })
+        .join('');
+      return `<tr><td class="num">${idx + 1}</td>${cells}</tr>`;
+    })
+    .join('');
+
+  const metaHtml = metaEntries
+    .map(
+      (m) => `<span><strong>${escapeHtmlText(m.label)}:</strong> ${escapeHtmlText(m.value)}</span>`
+    )
+    .join('');
+
+  return `
+    ${buildLetterheadHtml()}
+    <div class="doc-title">${escapeHtmlText(title)}</div>
+    <div class="meta-row">${metaHtml}</div>
+    <table>
+      <thead>
+        <tr>
+          <th class="num">No</th>
+          ${headerCells}
+        </tr>
+      </thead>
+      <tbody>${bodyRows}</tbody>
+    </table>
+    <div class="footer">
+      <span>${escapeHtmlText(identity.appName)} &bull; ${escapeHtmlText(identity.institutionFull)}</span>
+      <span>Dicetak pada ${escapeHtmlText(new Date().toLocaleString('id-ID'))}</span>
+    </div>
+  `;
 }
 
 function triggerIframePrint(htmlDocument: string): boolean {
@@ -67,7 +296,6 @@ function triggerIframePrint(htmlDocument: string): boolean {
       }
     };
 
-    // Wait briefly so logo image & layout settle before opening print dialog
     setTimeout(doPrint, 220);
     return true;
   } catch (err) {
@@ -75,121 +303,6 @@ function triggerIframePrint(htmlDocument: string): boolean {
     cleanup();
     return false;
   }
-}
-
-function buildLetterheadHtml(): string {
-  const identity = getAppIdentity();
-  const logo = getResolvedLogo(identity);
-  return `
-    <div class="letterhead">
-      <img src="${escapeHtmlAttribute(logo)}" alt="${escapeHtmlAttribute(identity.appName)}" class="logo" />
-      <div class="lh-text">
-        <div class="lh-app">${escapeHtmlText(identity.appName)} &mdash; ${escapeHtmlText(identity.appSubtitle)}</div>
-        <div class="lh-inst">${escapeHtmlText(identity.institutionFull)}</div>
-      </div>
-    </div>
-  `;
-}
-
-function buildBasePrintStyles(orientation: 'landscape' | 'portrait'): string {
-  return `
-    @page { size: A4 ${orientation}; margin: 12mm; }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
-      color: #0f172a;
-      background: #ffffff;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-      font-size: 11px;
-      line-height: 1.45;
-    }
-    .letterhead {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding-bottom: 10px;
-      margin-bottom: 14px;
-      border-bottom: 2px solid #0b4a2f;
-    }
-    .letterhead .logo {
-      width: 44px;
-      height: 44px;
-      object-fit: contain;
-      flex-shrink: 0;
-    }
-    .lh-app {
-      font-size: 14px;
-      font-weight: 800;
-      color: #0b4a2f;
-      letter-spacing: 0.01em;
-    }
-    .lh-inst {
-      font-size: 11.5px;
-      font-weight: 600;
-      color: #475569;
-      margin-top: 2px;
-    }
-    .doc-title {
-      font-size: 15px;
-      font-weight: 800;
-      color: #0f172a;
-      margin-bottom: 4px;
-    }
-    .meta-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      font-size: 10.5px;
-      color: #475569;
-      margin-bottom: 12px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      table-layout: auto;
-    }
-    thead { display: table-header-group; }
-    tr { page-break-inside: avoid; }
-    th {
-      background: #0b4a2f;
-      color: #ffffff;
-      font-weight: 700;
-      text-align: left;
-      padding: 6px 7px;
-      border: 1px solid #0b4a2f;
-      font-size: 9.5px;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-    }
-    td {
-      padding: 5px 7px;
-      border: 1px solid #cbd5e1;
-      vertical-align: top;
-      word-break: break-word;
-      font-size: 10px;
-    }
-    tbody tr:nth-child(even) { background: #f8fafc; }
-    .num { text-align: center; width: 32px; }
-    .detail-table th {
-      width: 210px;
-      background: #f1f5f9;
-      color: #334155;
-      border-color: #cbd5e1;
-      text-transform: none;
-      font-size: 11px;
-    }
-    .detail-table td { font-size: 11px; }
-    .footer {
-      margin-top: 18px;
-      padding-top: 8px;
-      border-top: 1px solid #e2e8f0;
-      display: flex;
-      justify-content: space-between;
-      font-size: 9.5px;
-      color: #64748b;
-    }
-  `;
 }
 
 /**
@@ -207,6 +320,13 @@ export function printReportTable(
 
   const identity = getAppIdentity();
   const fields = (formFields[type] || []).filter((f) => f.type !== 'html');
+  const columns: ReportColumn[] = fields.map((f) => ({
+    id: f.id,
+    label: f.label,
+    isFile: f.type === 'file',
+    isDate: f.type === 'date',
+  }));
+
   const printDate = new Date().toLocaleDateString('id-ID', {
     weekday: 'long',
     year: 'numeric',
@@ -214,58 +334,29 @@ export function printReportTable(
     day: 'numeric',
   });
 
-  const headerCells = fields
-    .map((f) => `<th>${escapeHtmlText(f.label)}</th>`)
-    .join('');
+  const metaEntries: Array<{ label: string; value: string }> = [
+    { label: 'Tanggal Cetak', value: printDate },
+    { label: 'Total Data', value: `${items.length} baris` },
+  ];
+  if (filterSummary) {
+    metaEntries.push({ label: 'Filter', value: filterSummary });
+  }
 
-  const bodyRows = items
-    .map((item, idx) => {
-      const cells = fields
-        .map((f) => {
-          const val = item[f.id];
-          if (f.type === 'file') {
-            return `<td>${formatFileCell(val)}</td>`;
-          }
-          if (f.type === 'date') {
-            return `<td>${escapeHtmlText(formatDateDisplay(val))}</td>`;
-          }
-          const hasVal = val !== null && val !== undefined && String(val).trim() !== '';
-          return `<td>${hasVal ? escapeHtmlText(String(val)) : '-'}</td>`;
-        })
-        .join('');
-      return `<tr><td class="num">${idx + 1}</td>${cells}</tr>`;
-    })
-    .join('');
+  const body = buildReportBodyHtml({
+    title: `Laporan ${typeLabels[type]}`,
+    columns,
+    items,
+    metaEntries,
+  });
 
   const html = `<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="utf-8" />
   <title>Laporan ${escapeHtmlText(typeLabels[type])} - ${escapeHtmlText(identity.appName)}</title>
-  <style>${buildBasePrintStyles('landscape')}</style>
+  <style>${buildBaseReportStyles('landscape', columns.length + 1)}</style>
 </head>
-<body>
-  ${buildLetterheadHtml()}
-  <div class="doc-title">Laporan ${escapeHtmlText(typeLabels[type])}</div>
-  <div class="meta-row">
-    <span><strong>Tanggal Cetak:</strong> ${escapeHtmlText(printDate)}</span>
-    <span><strong>Total Data:</strong> ${items.length} baris</span>
-    ${filterSummary ? `<span><strong>Filter:</strong> ${escapeHtmlText(filterSummary)}</span>` : ''}
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th class="num">No</th>
-        ${headerCells}
-      </tr>
-    </thead>
-    <tbody>${bodyRows}</tbody>
-  </table>
-  <div class="footer">
-    <span>${escapeHtmlText(identity.appName)} &bull; ${escapeHtmlText(identity.institutionFull)}</span>
-    <span>Dicetak pada ${escapeHtmlText(new Date().toLocaleString('id-ID'))}</span>
-  </div>
-</body>
+<body>${body}</body>
 </html>`;
 
   return triggerIframePrint(html);
@@ -289,7 +380,7 @@ export function printSingleRecord(record: SidataRecord): boolean {
     .map((f) => {
       const val = record[f.id];
       if (!val) return '';
-      return `<tr><th>${escapeHtmlText(f.label)}</th><td>${formatFileCell(val)}</td></tr>`;
+      return `<tr><th>${escapeHtmlText(f.label)}</th><td>${buildClickableFileLinksHtml(val)}</td></tr>`;
     })
     .join('');
 
@@ -302,7 +393,7 @@ export function printSingleRecord(record: SidataRecord): boolean {
 <head>
   <meta charset="utf-8" />
   <title>Detail ${escapeHtmlText(typeLabels[record.type])} - ${escapeHtmlText(identity.appName)}</title>
-  <style>${buildBasePrintStyles('portrait')}</style>
+  <style>${buildBaseReportStyles('portrait', 2)}</style>
 </head>
 <body>
   ${buildLetterheadHtml()}
@@ -348,7 +439,10 @@ export function printSummaryReport(
   const metricHtml =
     metrics && metrics.length > 0
       ? `<div class="meta-row">${metrics
-          .map((m) => `<span><strong>${escapeHtmlText(m.label)}:</strong> ${escapeHtmlText(String(m.value))}</span>`)
+          .map(
+            (m) =>
+              `<span><strong>${escapeHtmlText(m.label)}:</strong> ${escapeHtmlText(String(m.value))}</span>`
+          )
           .join('')}</div>`
       : '';
 
@@ -364,7 +458,7 @@ export function printSummaryReport(
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtmlText(title)} - ${escapeHtmlText(identity.appName)}</title>
-  <style>${buildBasePrintStyles('portrait')}</style>
+  <style>${buildBaseReportStyles('portrait', 3)}</style>
 </head>
 <body>
   ${buildLetterheadHtml()}

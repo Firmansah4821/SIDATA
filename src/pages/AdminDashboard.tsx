@@ -3,12 +3,10 @@ import { DataType, SidataRecord, typeLabels } from '@/lib/sidata-config';
 import { exportPDF, buildPdfColumns, buildRecordPdfFileName } from '@/lib/pdf-export';
 import { printSingleRecord } from '@/lib/print-report';
 import {
-  loadRecords,
   loadRecordsByType,
   deleteRecord,
   addRecord,
   updateRecord,
-  getStats,
   loadStatsOnly,
   recomputeConflictsForDate,
 } from '@/lib/sidata-store';
@@ -114,27 +112,9 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     showSidataToast('Sesi habis karena tidak aktif selama 15 menit', 'info');
   }, !!auth.user);
 
-  const refreshRecords = useCallback(async () => {
-    const data = await loadRecords();
-    setRecords(data);
-    setStats(getStats(data));
-    setLoadedTypes(
-      new Set([
-        'surat_masuk',
-        'surat_keluar',
-        'buku_tamu',
-        'inventaris_dokumen',
-        'pengajuan_bpn',
-        'perjalanan_dinas',
-        'agenda_rapat',
-        'lembur',
-      ])
-    );
-  }, []);
-
   const loadLaporanType = useCallback(
-    async (type: DataType) => {
-      if (loadedTypes.has(type)) return;
+    async (type: DataType, force = false) => {
+      if (!force && loadedTypes.has(type)) return;
       setLaporanLoading(true);
       try {
         const data = await loadRecordsByType(type);
@@ -144,6 +124,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
             (b.submitted_at || '').localeCompare(a.submitted_at || '')
           );
         });
+        setStats((prev) => ({ ...prev, [type]: data.length }));
         setLoadedTypes((prev) => new Set(prev).add(type));
       } finally {
         setLaporanLoading(false);
@@ -152,7 +133,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     [loadedTypes]
   );
 
-  // Fast initial load: only fetch stats (lightweight)
+  // Fast initial load: exact COUNT(*) per category (tidak pernah mentok 1000)
   useEffect(() => {
     const init = async () => {
       setLoading(true);
@@ -169,10 +150,17 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     showSidataToast(`Login berhasil\nSelamat datang, ${displayName}`, 'success');
   }, [loading]);
 
-  const handleLogout = async () => {
-    await logAudit('logout', 'session');
-    await auth.signOut();
-    showSidataToast('Logout berhasil', 'info');
+  const handleLogout = () => {
+    const actor = auth.user
+      ? {
+          userId: auth.user.id,
+          userName:
+            auth.profile?.full_name || auth.profile?.username || auth.user.email || 'Administrator',
+        }
+      : undefined;
+    // Catat audit logout di latar belakang agar tombol KELUAR langsung merespons instan.
+    void logAudit('logout', 'session', undefined, undefined, actor);
+    void auth.signOut();
   };
 
   const handleDelete = async () => {
@@ -197,6 +185,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     if (target.type === 'perjalanan_dinas' && target.tanggal_perjalanan) {
       recomputeConflictsForDate(String(target.tanggal_perjalanan)).catch(() => {});
     }
+    void loadStatsOnly().then(setStats);
     logAudit('delete', 'record', target.id, { type_label: typeLabels[target.type] }).catch(() => {});
   };
 
@@ -250,11 +239,14 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
         showSidataToast('Gagal menyimpan data (response kosong). Coba lagi.', 'error');
         return;
       }
-      await logAudit('create', 'record', result.id, { type_label: typeLabels[inputType] });
+      void logAudit('create', 'record', result.id, { type_label: typeLabels[inputType] });
       if (inputType === 'perjalanan_dinas' && data.tanggal_perjalanan) {
         await recomputeConflictsForDate(String(data.tanggal_perjalanan));
       }
-      await refreshRecords();
+      // Segera tambahkan ke cache lokal & sinkronkan ulang hitungan exact dari database
+      setRecords((prev) => [result, ...prev.filter((r) => r.id !== result.id)]);
+      setStats((prev) => ({ ...prev, [inputType]: (prev[inputType] || 0) + 1 }));
+      void loadStatsOnly().then(setStats);
       setView('admin-dashboard');
       showSidataToast('Data berhasil dikirim', 'success');
     }

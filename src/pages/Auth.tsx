@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { consumeSessionExpired } from '@/hooks/useIdleTimeout';
 import { useAppIdentity } from '@/hooks/useAppIdentity';
+import type { AppIdentity } from '@/lib/app-identity';
 import ArchiveVaultAnimation from '@/components/sidata/ArchiveVaultAnimation';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
 
@@ -27,7 +28,12 @@ interface AuthPageProps {
 const LOGIN_TIMEOUT_MS = 10000;
 const LOGIN_TIMEOUT = '__LOGIN_TIMEOUT__';
 
-function getQuickOperatorCredentials(): { username: string; password: string } {
+function getQuickOperatorCredentials(identity: AppIdentity): { username: string; password: string } {
+  const configuredUser = identity.quickOperatorUsername?.trim() || '';
+  const configuredPass = identity.quickOperatorPassword || '';
+  if (configuredUser && configuredPass) {
+    return { username: configuredUser, password: configuredPass };
+  }
   const envUser = (import.meta.env.VITE_OPERATOR_USERNAME || '').trim();
   const envPass = import.meta.env.VITE_OPERATOR_PASSWORD || '';
   if (envUser && envPass) {
@@ -88,7 +94,7 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
         if (err.message?.includes('Invalid login credentials')) {
           triggerError(
             mode === 'quick'
-              ? 'Akun operator cepat tidak cocok dengan kredensial sistem. Silakan masuk manual atau atur akun operator.'
+              ? 'Akun operator cepat belum diatur atau tidak cocok. Silakan atur username & kata sandi operator di Pengaturan → Identitas Aplikasi, atau masuk manual.'
               : 'Username atau kata sandi salah. Silakan coba lagi.'
           );
         } else if (err.message?.includes('Email not confirmed')) {
@@ -115,24 +121,24 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
   };
 
   const handleQuickOperatorLogin = async () => {
-    const creds = getQuickOperatorCredentials();
+    const creds = getQuickOperatorCredentials(identity);
     setUsername(creds.username);
     setPassword(creds.password);
     await executeLogin(creds.username, creds.password, 'quick');
   };
 
   return (
-    <div className="login-bg min-h-screen w-full flex items-center justify-center p-4 sm:p-6 lg:p-10">
-      {/* Kartu Utama Split-Screen Modern */}
-      <main className="w-full max-w-[1060px] mx-auto animate-fade-in">
-        <div className="rounded-2xl overflow-hidden bg-white dark:bg-slate-950 shadow-[0_28px_70px_-24px_rgba(6,44,28,0.22)] border border-slate-200/70 dark:border-emerald-950/60 grid grid-cols-1 lg:grid-cols-[1.22fr_0.92fr] min-h-[560px]">
+    <div className="login-bg min-h-screen w-full flex items-center justify-center p-4 sm:p-6 lg:p-8">
+      {/* Kartu Utama Split-Screen Modern — proporsional di zoom 90% maupun 100% */}
+      <main className="w-full max-w-[820px] mx-auto animate-fade-in">
+        <div className="rounded-2xl overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border border-slate-200/70 dark:border-emerald-950/60 grid grid-cols-1 lg:grid-cols-[1.16fr_0.94fr] min-h-[450px]">
           {/* ── PANEL KIRI: Identitas Instansi ATR/BPN + Animasi Gerbang Brankas Arsip ── */}
-          <section className="login-hero-atr relative overflow-hidden px-7 sm:px-10 pt-8 sm:pt-10 pb-6 sm:pb-7 flex flex-col justify-between min-h-[340px] lg:min-h-[560px]">
+          <section className="login-hero-atr relative overflow-hidden px-6 sm:px-7 pt-6 sm:pt-7 pb-5 flex flex-col justify-between min-h-[290px] lg:min-h-[450px]">
             {/* Konten Tengah: Kolom Identitas (kiri) + Brankas Arsip (kanan) */}
-            <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-between gap-6 sm:gap-4 my-auto py-2">
+            <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-3 my-auto py-1">
               {/* Identitas Instansi */}
-              <div className="flex flex-col items-center sm:items-start text-center sm:text-left max-w-[270px] shrink-0">
-                <div className="w-[68px] h-[68px] flex items-center justify-center drop-shadow-[0_8px_18px_rgba(0,0,0,0.32)]">
+              <div className="flex flex-col items-center sm:items-start text-center sm:text-left max-w-[215px] shrink-0">
+                <div className="w-[52px] h-[52px] flex items-center justify-center drop-shadow-[0_6px_14px_rgba(0,0,0,0.32)]">
                   <img
                     src={logoSrc}
                     alt={`Logo ${identity.institutionFull}`}
@@ -141,40 +147,40 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
                   />
                 </div>
 
-                <h1 className="text-[40px] sm:text-[44px] leading-none font-black tracking-[0.02em] text-white mt-5">
+                <h1 className="text-[32px] sm:text-[35px] leading-none font-black tracking-[0.02em] text-white mt-4">
                   {identity.appName}
                 </h1>
-                <p className="text-[15.5px] font-semibold text-white/95 mt-2.5 leading-snug">
+                <p className="text-[13.5px] font-semibold text-white/95 mt-2 leading-snug">
                   {identity.appSubtitle}
                 </p>
-                <p className="text-[12px] font-medium tracking-[0.09em] text-white/75 uppercase mt-1.5">
+                <p className="text-[10.5px] font-medium tracking-[0.08em] text-white/75 uppercase mt-1">
                   {identity.institutionShort}
                 </p>
               </div>
 
               {/* Ilustrasi Hidup Gerbang Brankas Arsip (SVG & CSS Keyframes Murni) */}
-              <div className="w-full max-w-[250px] sm:max-w-[300px] lg:max-w-[320px] flex items-center justify-center shrink-0">
+              <div className="w-full max-w-[195px] sm:max-w-[215px] lg:max-w-[235px] flex items-center justify-center shrink-0">
                 <ArchiveVaultAnimation />
               </div>
             </div>
 
             {/* Footer Kiri Bawah */}
-            <div className="relative z-10 pt-4 text-center sm:text-left">
-              <p className="text-[12px] font-medium text-white/75 tracking-[0.01em]">
+            <div className="relative z-10 pt-3 text-center sm:text-left">
+              <p className="text-[11px] font-medium text-white/75 tracking-[0.01em]">
                 {identity.institutionFull}
               </p>
             </div>
           </section>
 
           {/* ── PANEL KANAN: Formulir Login Bersih ── */}
-          <section className="bg-white dark:bg-slate-950 px-7 sm:px-11 lg:px-12 py-9 sm:py-11 flex flex-col justify-between">
-            <div className="my-auto w-full max-w-[360px] mx-auto">
+          <section className="bg-white dark:bg-slate-950 px-6 sm:px-8 lg:px-9 py-7 sm:py-8 flex flex-col justify-between">
+            <div className="my-auto w-full max-w-[305px] mx-auto">
               {/* Header Form */}
-              <div className="text-center mb-8">
-                <h2 className="text-[27px] sm:text-[29px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+              <div className="text-center mb-6">
+                <h2 className="text-[23px] sm:text-[25px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
                   {identity.loginTitle}
                 </h2>
-                <p className="text-[13.5px] text-slate-500 dark:text-slate-400 mt-1.5 font-medium">
+                <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
                   {identity.institutionFull}
                 </p>
               </div>
@@ -182,7 +188,7 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
               {/* Pesan Sesi Berakhir */}
               {sessionExpired && (
                 <div
-                  className="flex items-start gap-2.5 p-3 rounded-xl text-[13px] font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-400/25 mb-4"
+                  className="flex items-start gap-2 p-2.5 rounded-xl text-[12px] font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-400/25 mb-3.5"
                   role="status"
                 >
                   <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
@@ -194,26 +200,26 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
               <form
                 key={shakeCount}
                 onSubmit={handleSubmit}
-                className={`space-y-4 ${shakeCount > 0 ? 'animate-login-shake' : ''}`}
+                className={`space-y-3.5 ${shakeCount > 0 ? 'animate-login-shake' : ''}`}
               >
                 {/* Input Username */}
                 <div>
                   <label
                     htmlFor="login-username"
-                    className="block text-[13px] font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+                    className="block text-[12.5px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
                   >
                     Username
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none">
-                      <User className="w-[18px] h-[18px]" />
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none">
+                      <User className="w-4 h-4" />
                     </span>
                     <input
                       id="login-username"
                       type="text"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      className="login-field w-full h-12 pl-11 pr-4 rounded-xl text-[14px]"
+                      className="login-field w-full h-10 pl-9 pr-3.5 rounded-xl text-[13.5px]"
                       placeholder="Masukkan username"
                       required
                       disabled={isLoading}
@@ -227,20 +233,20 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
                 <div>
                   <label
                     htmlFor="login-password"
-                    className="block text-[13px] font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+                    className="block text-[12.5px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
                   >
                     Kata Sandi
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none">
-                      <Lock className="w-[18px] h-[18px]" />
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none">
+                      <Lock className="w-4 h-4" />
                     </span>
                     <input
                       id="login-password"
                       type={showPass ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="login-field w-full h-12 pl-11 pr-11 rounded-xl text-[14px]"
+                      className="login-field w-full h-10 pl-9 pr-10 rounded-xl text-[13.5px]"
                       placeholder="Masukkan kata sandi"
                       required
                       minLength={6}
@@ -253,12 +259,12 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
                       onClick={() => setShowPass(!showPass)}
                       disabled={isLoading}
                       aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#0b4a2f] dark:hover:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b4a2f]/40 rounded-md"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#0b4a2f] dark:hover:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b4a2f]/40 rounded-md"
                     >
                       {showPass ? (
-                        <EyeOff className="w-[18px] h-[18px]" />
+                        <EyeOff className="w-4 h-4" />
                       ) : (
-                        <Eye className="w-[18px] h-[18px]" />
+                        <Eye className="w-4 h-4" />
                       )}
                     </button>
                   </div>
@@ -267,7 +273,7 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
                 {/* Pesan Error */}
                 {error && (
                   <div
-                    className="flex items-start gap-2.5 p-3 rounded-xl text-[13px] font-medium bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-200 border border-red-200 dark:border-red-400/25"
+                    className="flex items-start gap-2 p-2.5 rounded-xl text-[12px] font-medium bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-200 border border-red-200 dark:border-red-400/25"
                     role="alert"
                   >
                     <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600 dark:text-red-300" />
@@ -276,11 +282,11 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
                 )}
 
                 {/* Tombol Utama & Sekunder */}
-                <div className="pt-2 space-y-2.5">
+                <div className="pt-1.5 space-y-2">
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="login-btn-primary w-full h-12 rounded-xl text-[14px] font-bold uppercase tracking-[0.08em] disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
+                    className="login-btn-primary w-full h-10 rounded-xl text-[13px] font-bold uppercase tracking-[0.08em] disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
                   >
                     {loadingMode === 'manual' ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -290,31 +296,33 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
                     <span>{loadingMode === 'manual' ? 'MEMVERIFIKASI...' : 'MASUK'}</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={handleQuickOperatorLogin}
-                    disabled={isLoading}
-                    className="login-btn-outline w-full h-11 rounded-xl text-[13.5px] font-semibold disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
-                  >
-                    {loadingMode === 'quick' ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <UserCheck className="w-4 h-4" />
-                    )}
-                    <span>
-                      {loadingMode === 'quick'
-                        ? 'Masuk sebagai Operator...'
-                        : 'Masuk Cepat (Operator)'}
-                    </span>
-                  </button>
+                  {identity.quickOperatorEnabled && (
+                    <button
+                      type="button"
+                      onClick={handleQuickOperatorLogin}
+                      disabled={isLoading}
+                      className="login-btn-outline w-full h-10 rounded-xl text-[13px] font-semibold disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
+                    >
+                      {loadingMode === 'quick' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <UserCheck className="w-4 h-4" />
+                      )}
+                      <span>
+                        {loadingMode === 'quick'
+                          ? 'Masuk sebagai Operator...'
+                          : 'Masuk Cepat (Operator)'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </form>
             </div>
 
             {/* Footer Kanan Bawah */}
-            <footer className="pt-8 text-center">
-              <p className="text-[11.5px] text-slate-400 dark:text-slate-500 inline-flex items-center justify-center gap-1.5 flex-wrap">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
+            <footer className="pt-5 text-center">
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 inline-flex items-center justify-center gap-1.5 flex-wrap">
+                <Lock className="w-3 h-3 shrink-0" />
                 <span>{identity.footerText}</span>
               </p>
             </footer>
