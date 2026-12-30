@@ -10,8 +10,12 @@ import {
   saveAppIdentity,
   resetAppIdentity,
 } from '@/lib/app-identity';
-import { buildClickableFileLinksHtml, buildReportBodyHtml } from '@/lib/print-report';
-import { buildPdfColumns } from '@/lib/pdf-export';
+import {
+  buildBaseReportStyles,
+  buildClickableFileLinksHtml,
+  buildReportBodyHtml,
+} from '@/lib/print-report';
+import { buildPdfColumns, buildPdfRootElement } from '@/lib/pdf-export';
 import type { SidataRecord } from '@/lib/sidata-config';
 
 describe('SIDATA Dashboard & App Identity Updates', () => {
@@ -58,8 +62,12 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     await resetAppIdentity();
   });
 
-  it('tombol ON/OFF di Identitas Aplikasi menampilkan atau menyembunyikan tombol Masuk Cepat (Operator)', async () => {
+  it('tombol ON/OFF di Identitas Aplikasi mengontrol tombol Masuk Cepat (Operator) auto-login tanpa input kata sandi', async () => {
     const { unmount } = render(<IdentitasAplikasiTab />);
+
+    // Tidak ada input username/password untuk Masuk Cepat di Identitas Aplikasi — murni ON/OFF
+    expect(screen.queryByLabelText(/username operator cepat/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/kata sandi operator cepat/i)).not.toBeInTheDocument();
 
     // Klik OFF -> tombol Masuk Cepat (Operator) harus hilang di halaman Login
     fireEvent.click(screen.getByRole('button', { name: 'OFF' }));
@@ -69,23 +77,29 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     });
     unmount();
 
-    const { unmount: unmountAuthOff } = render(<AuthPage onSignIn={vi.fn().mockResolvedValue(null)} />);
-    expect(screen.queryByRole('button', { name: /Masuk Cepat \(Operator\)/i })).not.toBeInTheDocument();
+    const { unmount: unmountAuthOff } = render(
+      <AuthPage onSignIn={vi.fn().mockResolvedValue(null)} />
+    );
+    expect(
+      screen.queryByRole('button', { name: /Masuk Cepat \(Operator\)/i })
+    ).not.toBeInTheDocument();
     unmountAuthOff();
 
-    // Klik ON dengan kredensial khusus -> tombol tampil & memakai kredensial yang diatur
-    await saveAppIdentity({
-      quickOperatorEnabled: true,
-      quickOperatorUsername: 'mita_op',
-      quickOperatorPassword: 'password_mita',
-    });
+    // Klik ON -> tombol tampil & langsung memanggil onQuickOperatorSignIn tanpa mengisi form password
+    await saveAppIdentity({ quickOperatorEnabled: true });
 
     const onSignIn = vi.fn().mockResolvedValue(null);
-    render(<AuthPage onSignIn={onSignIn} />);
+    const onQuickOperatorSignIn = vi.fn().mockResolvedValue(null);
+    render(<AuthPage onSignIn={onSignIn} onQuickOperatorSignIn={onQuickOperatorSignIn} />);
+
     const quickBtn = screen.getByRole('button', { name: /Masuk Cepat \(Operator\)/i });
     expect(quickBtn).toBeInTheDocument();
     fireEvent.click(quickBtn);
-    await waitFor(() => expect(onSignIn).toHaveBeenCalledWith('mita_op', 'password_mita'));
+
+    await waitFor(() => expect(onQuickOperatorSignIn).toHaveBeenCalledTimes(1));
+    expect(onSignIn).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Kata Sandi') as HTMLInputElement).value).toBe('');
 
     await resetAppIdentity();
   });
@@ -117,7 +131,7 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     expect(onToggleLaporan).toHaveBeenCalledTimes(1);
   });
 
-  it('menampilkan tombol Cetak proporsional sejajar dengan Search dan Eksport di AdminTable', () => {
+  it('menampilkan tombol Cetak di toolbar sejajar Search/Eksport, dan TIDAK menampilkan tombol Cetak di kolom Aksi tabel', () => {
     const sampleRecords: SidataRecord[] = [
       {
         id: 'rec-print-1',
@@ -151,23 +165,32 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     expect(screen.getByPlaceholderText(/cari surat masuk/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^cetak$/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /eksport/i })).toBeInTheDocument();
+
+    // Kolom Aksi tabel laporan tidak lagi punya tombol Cetak Data
+    expect(screen.queryByTitle('Cetak Data')).not.toBeInTheDocument();
+    expect(screen.getByTitle('Unduh PDF')).toBeInTheDocument();
+    expect(screen.getByTitle('Edit Data')).toBeInTheDocument();
+    expect(screen.getByTitle('Hapus')).toBeInTheDocument();
   });
 
-  it('output HTML gabungan Cetak & PDF merender link klikable untuk file JPG, PNG, dan PDF', () => {
+  it('root DOM PDF menyematkan style lengkap, ukuran logo terkunci 40px, tabel proporsional 100%, dan tautan JPG/PNG/PDF klikable', () => {
     const files = [
       'https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/170000_lampiran.jpg',
       'https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/170001_scan.png',
       'https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/170002_surat.pdf',
     ];
     const linksHtml = buildClickableFileLinksHtml(files);
-    expect(linksHtml).toContain('href="https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/170000_lampiran.jpg"');
+    expect(linksHtml).toContain(
+      'href="https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/170000_lampiran.jpg"'
+    );
     expect(linksHtml).toContain('lampiran.jpg');
     expect(linksHtml).toContain('scan.png');
     expect(linksHtml).toContain('surat.pdf');
 
+    const columns = buildPdfColumns('surat_masuk');
     const bodyHtml = buildReportBodyHtml({
       title: 'Laporan Surat Masuk',
-      columns: buildPdfColumns('surat_masuk'),
+      columns,
       items: [
         {
           id: 'r1',
@@ -190,12 +213,37 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
         { label: 'Total Data', value: '1 baris' },
       ],
     });
-    expect(bodyHtml).toContain('class="letterhead"');
-    expect(bodyHtml).toContain('30/12/2026');
-    expect(bodyHtml).toContain('class="file-link"');
-    expect(bodyHtml).toContain('href="https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/170000_lampiran.jpg"');
-    expect(bodyHtml).toContain('href="https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/170001_scan.png"');
-    expect(bodyHtml).toContain('href="https://bppqlcggucjqugitizyj.supabase.co/storage/v1/object/public/sidata-uploads/170002_surat.pdf"');
+
+    const stylesCss = buildBaseReportStyles('landscape', columns.length + 1);
+    const pdfRoot = buildPdfRootElement(bodyHtml, stylesCss);
+
+    // Pastikan <style> berada DI DALAM root agar tidak hilang saat di-clone oleh html2pdf.js
+    const embeddedStyle = pdfRoot.querySelector('style');
+    expect(embeddedStyle).not.toBeNull();
+    expect(embeddedStyle?.textContent).toContain('#0b4a2f');
+
+    // Pastikan logo terkunci 40x40px lewat atribut + inline style (tidak pernah meledak 1000px)
+    const logoImg = pdfRoot.querySelector('img.logo') as HTMLImageElement | null;
+    expect(logoImg).not.toBeNull();
+    expect(logoImg?.getAttribute('width')).toBe('40');
+    expect(logoImg?.getAttribute('height')).toBe('40');
+    expect(logoImg?.style.width).toBe('40px');
+    expect(logoImg?.style.height).toBe('40px');
+
+    // Pastikan tabel fixed-layout 100% dan header hijau terpasang inline
+    const table = pdfRoot.querySelector('table') as HTMLTableElement | null;
+    expect(table?.style.width).toBe('100%');
+    expect(table?.style.tableLayout).toBe('fixed');
+    const ths = pdfRoot.querySelectorAll('thead th');
+    expect(ths.length).toBe(columns.length + 1);
+    expect((ths[0] as HTMLElement).style.background).toBe('rgb(11, 74, 47)');
+
+    // Pastikan seluruh link file (JPG, PNG, PDF) aktif dengan href asli
+    const anchors = Array.from(pdfRoot.querySelectorAll('a.file-link')) as HTMLAnchorElement[];
+    expect(anchors.length).toBe(4);
+    expect(anchors.some((a) => a.href.endsWith('170000_lampiran.jpg'))).toBe(true);
+    expect(anchors.some((a) => a.href.endsWith('170001_scan.png'))).toBe(true);
+    expect(anchors.some((a) => a.href.endsWith('170002_surat.pdf'))).toBe(true);
   });
 
   it('tab Identitas Aplikasi dapat menyimpan perubahan dan reset ke default', async () => {

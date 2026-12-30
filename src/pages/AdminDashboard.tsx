@@ -14,6 +14,7 @@ import { exportToExcel, exportSingleToExcel } from '@/lib/excel-export';
 import { logAudit } from '@/lib/audit-logger';
 import { useIdleTimeout, markSessionExpired } from '@/hooks/useIdleTimeout';
 import { useAppIdentity } from '@/hooks/useAppIdentity';
+import { ensureQuickOperatorProvisioned } from '@/lib/app-identity';
 import AppHeader from '@/components/sidata/AppHeader';
 import Sidebar from '@/components/sidata/Sidebar';
 import StatsTable from '@/components/sidata/StatsTable';
@@ -142,6 +143,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
       setLoading(false);
     };
     init();
+    void ensureQuickOperatorProvisioned();
   }, []);
 
   useEffect(() => {

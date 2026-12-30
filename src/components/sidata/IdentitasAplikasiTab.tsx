@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
-  Eye,
-  EyeOff,
   Image as ImageIcon,
   Loader2,
   RotateCcw,
@@ -16,6 +14,7 @@ import {
   getResolvedLogo,
   resetAppIdentity,
   saveAppIdentity,
+  setQuickOperatorEnabled,
   uploadAppLogo,
 } from '@/lib/app-identity';
 import defaultLogo from '@/assets/logo-bima.png';
@@ -30,10 +29,9 @@ export default function IdentitasAplikasiTab() {
   const [loginTitle, setLoginTitle] = useState(initial.loginTitle);
   const [footerText, setFooterText] = useState(initial.footerText);
   const [logoUrl, setLogoUrl] = useState<string | null>(initial.logoUrl);
-  const [quickOperatorEnabled, setQuickOperatorEnabled] = useState(initial.quickOperatorEnabled);
-  const [quickOperatorUsername, setQuickOperatorUsername] = useState(initial.quickOperatorUsername);
-  const [quickOperatorPassword, setQuickOperatorPassword] = useState(initial.quickOperatorPassword);
-  const [showQuickPass, setShowQuickPass] = useState(false);
+  const [quickOperatorEnabled, setQuickOperatorEnabledState] = useState(
+    initial.quickOperatorEnabled
+  );
 
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -50,9 +48,7 @@ export default function IdentitasAplikasiTab() {
       setLoginTitle(latest.loginTitle);
       setFooterText(latest.footerText);
       setLogoUrl(latest.logoUrl);
-      setQuickOperatorEnabled(latest.quickOperatorEnabled);
-      setQuickOperatorUsername(latest.quickOperatorUsername);
-      setQuickOperatorPassword(latest.quickOperatorPassword);
+      setQuickOperatorEnabledState(latest.quickOperatorEnabled);
     };
     window.addEventListener('sidata-identity-updated', syncState);
     return () => window.removeEventListener('sidata-identity-updated', syncState);
@@ -82,18 +78,14 @@ export default function IdentitasAplikasiTab() {
   };
 
   const handleToggleQuickOperator = async (nextVal: boolean) => {
-    setQuickOperatorEnabled(nextVal);
+    setQuickOperatorEnabledState(nextVal);
     setTogglingQuick(true);
     try {
-      await saveAppIdentity({
-        quickOperatorEnabled: nextVal,
-        quickOperatorUsername: quickOperatorUsername.trim(),
-        quickOperatorPassword,
-      });
+      await setQuickOperatorEnabled(nextVal);
       showSidataToast(
         nextVal
-          ? 'Tombol Masuk Cepat (Operator) diaktifkan pada halaman Login'
-          : 'Tombol Masuk Cepat (Operator) disembunyikan dari halaman Login',
+          ? 'Masuk Cepat (Operator) aktif — klik tombol di halaman Login langsung masuk otomatis'
+          : 'Tombol Masuk Cepat (Operator) dinonaktifkan & disembunyikan dari halaman Login',
         'success'
       );
     } catch {
@@ -116,8 +108,6 @@ export default function IdentitasAplikasiTab() {
         footerText: footerText.trim() || DEFAULT_APP_IDENTITY.footerText,
         logoUrl,
         quickOperatorEnabled,
-        quickOperatorUsername: quickOperatorUsername.trim(),
-        quickOperatorPassword,
       });
       showSidataToast(
         syncedRemote
@@ -143,9 +133,7 @@ export default function IdentitasAplikasiTab() {
       setLoginTitle(identity.loginTitle);
       setFooterText(identity.footerText);
       setLogoUrl(identity.logoUrl);
-      setQuickOperatorEnabled(identity.quickOperatorEnabled);
-      setQuickOperatorUsername(identity.quickOperatorUsername);
-      setQuickOperatorPassword(identity.quickOperatorPassword);
+      setQuickOperatorEnabledState(identity.quickOperatorEnabled);
       showSidataToast('Identitas aplikasi dikembalikan ke pengaturan bawaan', 'info');
     } finally {
       setResetting(false);
@@ -257,7 +245,7 @@ export default function IdentitasAplikasiTab() {
                 <img
                   src={previewLogo}
                   alt="Preview Login Logo"
-                  className="w-10 h-10 object-contain shrink-0"
+                  className="w-12 h-12 object-contain shrink-0"
                 />
                 <div className="min-w-0">
                   <p className="text-lg font-black text-white leading-none truncate">
@@ -285,10 +273,7 @@ export default function IdentitasAplikasiTab() {
       </div>
 
       {/* Right column: Identity Form + Quick Operator ON/OFF */}
-      <form
-        onSubmit={handleSave}
-        className="space-y-5"
-      >
+      <form onSubmit={handleSave} className="space-y-5">
         <div className="bg-card rounded-2xl border border-border/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-6 space-y-5">
           <div className="pb-3.5 border-b border-border/70">
             <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground">
@@ -422,9 +407,11 @@ export default function IdentitasAplikasiTab() {
                 </h3>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Atur apakah tombol <span className="font-semibold text-foreground">Masuk Cepat (Operator)</span>{' '}
-                ditampilkan di halaman Login. Klik <strong>ON</strong> untuk menampilkan atau{' '}
-                <strong>OFF</strong> untuk menyembunyikan.
+                Klik <strong>ON</strong> untuk menampilkan tombol{' '}
+                <span className="font-semibold text-foreground">Masuk Cepat (Operator)</span> di
+                halaman Login (langsung auto-login tanpa kata sandi). Klik <strong>OFF</strong>{' '}
+                untuk menyembunyikannya — akun Admin &amp; Operator terdaftar tetap masuk memakai
+                username dan kata sandi seperti biasa.
               </p>
             </div>
 
@@ -462,63 +449,6 @@ export default function IdentitasAplikasiTab() {
               </button>
             </div>
           </div>
-
-          {quickOperatorEnabled && (
-            <div className="pt-4 border-t border-border/70 space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Isi username &amp; kata sandi akun Operator yang terdaftar di{' '}
-                <span className="font-semibold text-foreground">Kelola User</span> agar tombol
-                Masuk Cepat langsung masuk tanpa error kredensial.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="id-quick-op-user"
-                    className="block text-xs font-semibold text-foreground mb-1.5"
-                  >
-                    Username Operator Cepat
-                  </label>
-                  <input
-                    id="id-quick-op-user"
-                    type="text"
-                    value={quickOperatorUsername}
-                    onChange={(e) => setQuickOperatorUsername(e.target.value)}
-                    placeholder="Contoh: operator / petugas"
-                    autoComplete="off"
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="id-quick-op-pass"
-                    className="block text-xs font-semibold text-foreground mb-1.5"
-                  >
-                    Kata Sandi Operator Cepat
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="id-quick-op-pass"
-                      type={showQuickPass ? 'text' : 'password'}
-                      value={quickOperatorPassword}
-                      onChange={(e) => setQuickOperatorPassword(e.target.value)}
-                      placeholder="Masukkan kata sandi operator"
-                      autoComplete="new-password"
-                      className={`${inputClass} pr-10`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowQuickPass((v) => !v)}
-                      aria-label="Tampilkan kata sandi operator cepat"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                      {showQuickPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border/70">
             <button

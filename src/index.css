@@ -165,13 +165,13 @@
   }
   .stat-card:hover::after { opacity: 0.34; }
 
-  /* ── Login page (Split-Screen ATR/BPN Green + Warm Gold Glow) ── */
+  /* ── Login page (Split-Screen ATR/BPN Green + Warm Gold Glow + Architectural Grid Backdrop) ── */
   .login-bg {
-    background: radial-gradient(circle at 20% 20%, #f8fafb 0%, #eef2f5 60%, #e7edf1 100%);
+    background: radial-gradient(circle at 50% 48%, #fbfcfb 0%, #f3f6f4 62%, #ebefed 100%);
     color: hsl(222 47% 11%);
   }
   .dark .login-bg {
-    background: radial-gradient(circle at 20% 20%, #0d1613 0%, #08100d 65%, #050a08 100%);
+    background: radial-gradient(circle at 50% 48%, #0e1815 0%, #09110e 65%, #050a08 100%);
     color: hsl(210 40% 98%);
   }
   .login-hero-atr {

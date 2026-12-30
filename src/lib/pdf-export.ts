@@ -1,5 +1,6 @@
 import html2pdf from 'html2pdf.js';
 import { DataType, SidataRecord, typeLabels, formFields } from '@/lib/sidata-config';
+import { getAppIdentity, getResolvedLogo } from '@/lib/app-identity';
 import { showSidataToast } from '@/components/sidata/Toast';
 import {
   buildBaseReportStyles,
@@ -8,9 +9,10 @@ import {
 } from '@/lib/print-report';
 
 // ─── Shared PDF export helper ───
-// Menggunakan desain, kop instansi, ukuran, dan format tabel yang IDENTIK
-// dengan tombol Cetak (print-report.ts), serta menjaga seluruh tautan dokumen
-// (JPG, PNG, PDF, dsb.) tetap dapat diklik langsung di hasil file PDF.
+// Menggunakan desain, kop instansi, warna header hijau, proporsi kolom 100% A4 landscape,
+// dan tautan file klikable (JPG, PNG, PDF, dsb.) yang IDENTIK dengan tombol Cetak.
+// Semua CSS disematkan langsung di dalam elemen root + inline style agar html2pdf.js
+// tidak kehilangan gaya saat melakukan cloneNode ke container overlay.
 
 export type PdfColumn = ReportColumn;
 
@@ -68,83 +70,79 @@ export function buildRecordPdfFileName(item: SidataRecord): string {
   return `Laporan-${menu}-${sanitizeFileName(recordIdentity(item))}.pdf`;
 }
 
+/**
+ * Resolves the app logo to an inline Data URL so html2canvas renders it crisply
+ * at exact 40x40px without cross-origin canvas tainting.
+ */
+async function resolveLogoAsDataUrl(): Promise<string> {
+  const logoSrc = getResolvedLogo(getAppIdentity());
+  if (!logoSrc || logoSrc.startsWith('data:')) return logoSrc;
+  if (typeof fetch === 'undefined' || typeof FileReader === 'undefined') return logoSrc;
+
+  try {
+    const res = await fetch(logoSrc, { mode: 'cors' });
+    if (!res.ok) return logoSrc;
+    const blob = await res.blob();
+    return await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : logoSrc);
+      reader.onerror = () => resolve(logoSrc);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return logoSrc;
+  }
+}
+
+/**
+ * Builds the detached root DOM element passed to html2pdf.
+ * Exported for automated verification of styles, image sizing, and clickable links.
+ */
+export function buildPdfRootElement(bodyHtml: string, stylesCss: string): HTMLDivElement {
+  const root = document.createElement('div');
+  root.id = 'sidata-pdf-root';
+  root.style.cssText =
+    "width:100%;max-width:100%;box-sizing:border-box;margin:0;padding:0;background:#ffffff;color:#0f172a;font-family:'Plus Jakarta Sans','Segoe UI',Arial,sans-serif;line-height:1.4;";
+
+  const styleEl = document.createElement('style');
+  styleEl.textContent = stylesCss;
+  root.appendChild(styleEl);
+
+  const contentWrap = document.createElement('div');
+  contentWrap.style.cssText = 'width:100%;box-sizing:border-box;margin:0;padding:0;background:#ffffff;';
+  contentWrap.innerHTML = bodyHtml;
+  root.appendChild(contentWrap);
+
+  return root;
+}
+
 const executePdfExport = async (
   bodyHtml: string,
   stylesCss: string,
-  fileName: string
+  fileName: string,
+  rowCount: number
 ) => {
-  const rootWidth = 1040;
-  const iframe = document.createElement('iframe');
-  iframe.style.cssText = `position:fixed;left:0;top:0;width:${rootWidth + 80}px;height:100vh;opacity:0;pointer-events:none;z-index:-1;border:none;`;
-  document.body.appendChild(iframe);
+  const root = buildPdfRootElement(bodyHtml, stylesCss);
+  // Skala adaptif agar laporan besar (ratusan baris) tetap tajam & aman dari batas tinggi canvas browser
+  const canvasScale = rowCount > 100 ? 1.25 : rowCount > 40 ? 1.5 : 1.75;
 
   try {
-    const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!iframeDoc) throw new Error('Cannot access iframe document');
-
-    iframeDoc.open();
-    iframeDoc.write(`<!DOCTYPE html>
-      <html lang="id">
-      <head>
-        <meta charset="utf-8" />
-        <style>
-          ${stylesCss}
-          #pdf-root {
-            width: ${rootWidth}px;
-            padding: 0;
-            background: #ffffff;
-          }
-        </style>
-      </head>
-      <body>
-        <div id="pdf-root">${bodyHtml}</div>
-      </body>
-      </html>`);
-    iframeDoc.close();
-
-    // Tunggu gambar logo dan layout selesai dimuat
-    const imgs = Array.from(iframeDoc.images);
-    await Promise.all(
-      imgs.map(
-        (img) =>
-          img.complete
-            ? Promise.resolve()
-            : new Promise<void>((res) => {
-                img.onload = () => res();
-                img.onerror = () => res();
-                setTimeout(res, 600);
-              })
-      )
-    );
-    await new Promise<void>((r) => setTimeout(r, 180));
-
-    const root = iframeDoc.getElementById('pdf-root');
-    if (!root) throw new Error('PDF root not found');
-
-    const contentHeight = Math.max(root.scrollHeight, root.offsetHeight, 760);
-    iframe.style.height = `${contentHeight + 60}px`;
-    await new Promise<void>((r) => setTimeout(r, 60));
-
     await html2pdf()
       .set({
-        margin: 10,
+        margin: [10, 10, 10, 10],
         filename: fileName,
-        // Pastikan setiap tag <a href="..."> (JPG, PNG, PDF, dokumen) dapat diklik di PDF
+        // Pastikan seluruh tautan <a href="..."> (JPG, PNG, PDF, dokumen) tetap aktif & dapat diklik di PDF
         enableLinks: true,
-        image: { type: 'jpeg', quality: 0.95 },
+        image: { type: 'jpeg', quality: 0.94 },
         html2canvas: {
-          scale: 1.5,
+          scale: canvasScale,
           useCORS: true,
-          allowTaint: true,
           logging: false,
           backgroundColor: '#ffffff',
-          width: rootWidth,
-          windowWidth: rootWidth,
-          windowHeight: contentHeight + 60,
           scrollX: 0,
           scrollY: 0,
         },
-        pagebreak: { mode: ['css', 'legacy'] },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.letterhead'] },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
       })
       .from(root)
@@ -154,8 +152,6 @@ const executePdfExport = async (
   } catch (err) {
     console.error('PDF export error:', err);
     showSidataToast('Gagal mengunduh PDF', 'error');
-  } finally {
-    if (iframe.parentNode) document.body.removeChild(iframe);
   }
 };
 
@@ -192,11 +188,13 @@ export async function exportPDF(
       : { label: 'Data Dikirim Pada', value: submitDate },
   ];
 
+  const logoDataUrl = await resolveLogoAsDataUrl();
   const bodyHtml = buildReportBodyHtml({
     title,
     columns,
     items: data,
     metaEntries,
+    logoOverride: logoDataUrl,
   });
 
   const stylesCss = buildBaseReportStyles('landscape', columns.length + 1);
@@ -204,5 +202,5 @@ export async function exportPDF(
     opts.fileName ||
     `${title.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
 
-  await executePdfExport(bodyHtml, stylesCss, fileName);
+  await executePdfExport(bodyHtml, stylesCss, fileName, data.length);
 }

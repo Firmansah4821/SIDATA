@@ -19,7 +19,12 @@ export default function Index() {
   }
 
   if (!auth.user) {
-    return <AuthPage onSignIn={auth.signIn} />;
+    return (
+      <AuthPage
+        onSignIn={auth.signIn}
+        onQuickOperatorSignIn={auth.signInQuickOperator}
+      />
+    );
   }
 
   if (auth.isAdmin) {

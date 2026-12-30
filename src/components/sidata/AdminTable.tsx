@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { SidataRecord, DataType, FormField, typeLabels, formFields, extraFilters, reportDateField } from '@/lib/sidata-config';
 import { buildFileDirectUrl, getCleanStorageFileName } from '@/lib/file-link-utils';
-import { printReportTable, printSingleRecord } from '@/lib/print-report';
+import { printReportTable } from '@/lib/print-report';
 import { Search, Trash2, Inbox, Download, FileSpreadsheet, ChevronLeft, ChevronRight, X, ChevronDown, Loader2, Pencil, AlertTriangle, Paperclip, Printer } from 'lucide-react';
 import { CalendarDays } from 'lucide-react';
 
@@ -435,7 +435,7 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
                   {columns.map(col => (
                     <th key={col.id} className={thClass}>{col.label}</th>
                   ))}
-                  <th className={`${thClass} text-center w-[156px]`}>Aksi</th>
+                  <th className={`${thClass} text-center w-[124px]`}>Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -522,14 +522,6 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
                         })}
                         <td className="px-4 py-3.5 text-center align-top">
                           <div className="flex gap-1.5 justify-center">
-                            <button
-                              type="button"
-                              onClick={() => printSingleRecord(item)}
-                              className="w-8 h-8 rounded-full flex items-center justify-center bg-primary/10 text-primary hover:bg-primary/20 transition-all active:scale-95"
-                              title="Cetak Data"
-                            >
-                              <Printer className="w-4 h-4" />
-                            </button>
                             <button
                               type="button"
                               onClick={() => onExport(item)}

@@ -1,6 +1,8 @@
 import { supabase, isSupabaseConfigured } from '@/integrations/supabase/client';
 import defaultLogo from '@/assets/logo-bima.png';
 
+export const QUICK_OPERATOR_USERNAME = 'operator_cepat_sys';
+
 export interface AppIdentity {
   appName: string;
   appSubtitle: string;
@@ -10,8 +12,8 @@ export interface AppIdentity {
   footerText: string;
   logoUrl: string | null;
   quickOperatorEnabled: boolean;
-  quickOperatorUsername: string;
-  quickOperatorPassword: string;
+  /** Internal key managed automatically when Admin switches Masuk Cepat ON/OFF */
+  quickOperatorKey: string;
   updatedAt?: string;
 }
 
@@ -24,14 +26,26 @@ export const DEFAULT_APP_IDENTITY: AppIdentity = {
   footerText: 'Akses sistem terlindungi • © 2026 SIDATA • Versi 1.0.0',
   logoUrl: null,
   quickOperatorEnabled: true,
-  quickOperatorUsername: '',
-  quickOperatorPassword: '',
+  quickOperatorKey: '',
 };
 
 export const IDENTITY_STORAGE_KEY = 'sidata_app_identity_v1';
 export const IDENTITY_UPDATED_EVENT = 'sidata-identity-updated';
 const STORAGE_BUCKET = 'sidata-uploads';
 const REMOTE_CONFIG_PATH = 'branding/app-identity.json';
+
+function generateQuickOperatorKey(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
 
 function normalizeIdentity(raw: Partial<AppIdentity> | null | undefined): AppIdentity {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_APP_IDENTITY };
@@ -52,10 +66,8 @@ function normalizeIdentity(raw: Partial<AppIdentity> | null | undefined): AppIde
       typeof raw.quickOperatorEnabled === 'boolean'
         ? raw.quickOperatorEnabled
         : DEFAULT_APP_IDENTITY.quickOperatorEnabled,
-    quickOperatorUsername:
-      typeof raw.quickOperatorUsername === 'string' ? raw.quickOperatorUsername.trim() : '',
-    quickOperatorPassword:
-      typeof raw.quickOperatorPassword === 'string' ? raw.quickOperatorPassword : '',
+    quickOperatorKey:
+      typeof raw.quickOperatorKey === 'string' ? raw.quickOperatorKey.trim() : '',
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
   };
 }
@@ -165,10 +177,110 @@ export async function saveAppIdentity(
   return { identity: next, syncedRemote };
 }
 
+/**
+ * Silently creates or updates the dedicated internal `operator_cepat_sys` account
+ * in Supabase Auth using the Admin's active session so 1-click Operator auto-login
+ * gets full authenticated database & storage access without exposing any password.
+ */
+async function syncQuickOperatorAccount(secretKey: string): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return false;
+
+    const { data: existingProfile } = await supabase
+      .from('profiles')
+      .select('user_id')
+      .eq('username', QUICK_OPERATOR_USERNAME)
+      .maybeSingle();
+
+    if (existingProfile?.user_id) {
+      const res = await supabase.functions.invoke('admin-update-user', {
+        body: {
+          user_id: existingProfile.user_id,
+          password: secretKey,
+        },
+      });
+      return !res.error && !res.data?.error;
+    }
+
+    const res = await supabase.functions.invoke('admin-create-user', {
+      body: {
+        username: QUICK_OPERATOR_USERNAME,
+        email: null,
+        password: secretKey,
+        full_name: 'Operator Cepat',
+        jabatan: 'Akses Cepat Operator',
+        role: 'operator',
+      },
+    });
+    return !res.error && !res.data?.error;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Turns Masuk Cepat (Operator) ON or OFF from Identitas Aplikasi.
+ * - ON: auto-provisions the internal operator quick-access key & enables 1-click login.
+ * - OFF: disables the button immediately & invalidates the quick-access key.
+ */
+export async function setQuickOperatorEnabled(
+  enable: boolean
+): Promise<{ identity: AppIdentity; syncedRemote: boolean }> {
+  if (enable) {
+    const newKey = generateQuickOperatorKey();
+    const provisioned = await syncQuickOperatorAccount(newKey);
+    return saveAppIdentity({
+      quickOperatorEnabled: true,
+      quickOperatorKey: provisioned ? newKey : getAppIdentity().quickOperatorKey,
+    });
+  }
+
+  // OFF: immediately clear key & hide button; rotate account password in background to revoke old key
+  const saved = await saveAppIdentity({
+    quickOperatorEnabled: false,
+    quickOperatorKey: '',
+  });
+  if (isSupabaseConfigured) {
+    void syncQuickOperatorAccount(generateQuickOperatorKey());
+  }
+  return saved;
+}
+
+let autoProvisionAttempted = false;
+
+/**
+ * Called silently once when an Admin opens the dashboard so that if Quick Operator
+ * is ON by default, its real Supabase auto-login session key is provisioned automatically.
+ */
+export async function ensureQuickOperatorProvisioned(): Promise<void> {
+  if (autoProvisionAttempted || !isSupabaseConfigured) return;
+  autoProvisionAttempted = true;
+  try {
+    const latest = await syncAppIdentityFromRemote(true);
+    if (!latest.quickOperatorEnabled || latest.quickOperatorKey) return;
+    const newKey = generateQuickOperatorKey();
+    const provisioned = await syncQuickOperatorAccount(newKey);
+    if (provisioned) {
+      await saveAppIdentity({
+        quickOperatorEnabled: true,
+        quickOperatorKey: newKey,
+      });
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
 export async function resetAppIdentity(): Promise<{ identity: AppIdentity; syncedRemote: boolean }> {
+  const current = getAppIdentity();
   return saveAppIdentity({
     ...DEFAULT_APP_IDENTITY,
     logoUrl: null,
+    quickOperatorKey: current.quickOperatorKey,
   });
 }
 

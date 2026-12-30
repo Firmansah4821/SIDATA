@@ -59,13 +59,15 @@ export default function UserManagement() {
       const roleMap = new Map<string, string>();
       (roles || []).forEach((r: any) => roleMap.set(r.user_id, r.role));
 
-      const merged: ManagedUser[] = (profiles || []).map((p: any) => ({
-        user_id: p.user_id,
-        full_name: p.full_name,
-        jabatan: p.jabatan,
-        username: p.username || null,
-        role: roleMap.get(p.user_id) || 'operator',
-      }));
+      const merged: ManagedUser[] = (profiles || [])
+        .filter((p: any) => p.username !== 'operator_cepat_sys')
+        .map((p: any) => ({
+          user_id: p.user_id,
+          full_name: p.full_name,
+          jabatan: p.jabatan,
+          username: p.username || null,
+          role: roleMap.get(p.user_id) || 'operator',
+        }));
 
       setUsers(merged);
     } catch (err) {
