@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { SidataRecord, getDetailFields, typeLabels, formFields } from '@/lib/sidata-config';
-import { X, Eye, AlertTriangle, FileDown, FileSpreadsheet } from 'lucide-react';
+import { X, Eye, AlertTriangle, FileDown, FileSpreadsheet, Printer } from 'lucide-react';
 
 function ModalOverlay({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
   if (!open) return null;
@@ -34,11 +33,12 @@ interface DetailModalProps {
   open: boolean;
   onClose: () => void;
   record: SidataRecord | null;
+  onPrint?: (record: SidataRecord) => void;
   onExportPdf?: (record: SidataRecord) => void;
   onExportExcel?: (record: SidataRecord) => void;
 }
 
-export function DetailModal({ open, onClose, record, onExportPdf, onExportExcel }: DetailModalProps) {
+export function DetailModal({ open, onClose, record, onPrint, onExportPdf, onExportExcel }: DetailModalProps) {
   if (!record) return null;
   const fields = getDetailFields(record);
   const fileFields = (formFields[record.type] || []).filter(f => f.type === 'file');
@@ -93,13 +93,24 @@ export function DetailModal({ open, onClose, record, onExportPdf, onExportExcel 
           Dikirim: {record.submitted_at ? new Date(record.submitted_at).toLocaleString('id-ID') : '-'}
         </p>
 
-        {/* Export buttons inside detail */}
-        {(onExportPdf || onExportExcel) && (
-          <div className="flex gap-2 pt-3 border-t border-border">
+        {/* Print & Export buttons inside detail */}
+        {(onPrint || onExportPdf || onExportExcel) && (
+          <div className="flex flex-wrap gap-2 pt-3 border-t border-border">
+            {onPrint && (
+              <button
+                type="button"
+                onClick={() => onPrint(record)}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-input bg-card hover:bg-muted text-foreground transition-all active:scale-95 whitespace-nowrap"
+              >
+                <Printer className="w-4 h-4 text-primary" />
+                Cetak
+              </button>
+            )}
             {onExportPdf && (
               <button
+                type="button"
                 onClick={() => onExportPdf(record)}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-all active:scale-95"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-all active:scale-95 whitespace-nowrap"
               >
                 <FileDown className="w-4 h-4" />
                 Eksport PDF
@@ -107,8 +118,9 @@ export function DetailModal({ open, onClose, record, onExportPdf, onExportExcel 
             )}
             {onExportExcel && (
               <button
+                type="button"
                 onClick={() => onExportExcel(record)}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-success/10 text-success hover:bg-success/20 transition-all active:scale-95 border border-success/20"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-success/10 text-success hover:bg-success/20 transition-all active:scale-95 border border-success/20 whitespace-nowrap"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 Eksport Excel

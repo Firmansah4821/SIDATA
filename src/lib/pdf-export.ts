@@ -1,6 +1,7 @@
 import html2pdf from 'html2pdf.js';
 import { DataType, SidataRecord, typeLabels, formFields } from '@/lib/sidata-config';
 import { showSidataToast } from '@/components/sidata/Toast';
+import { getAppIdentity } from '@/lib/app-identity';
 import {
   buildFileDirectUrl,
   buildFileOpenRedirectUrl,
@@ -224,13 +225,14 @@ export async function exportPDF(
     ? `Total data : ${data.length} record`
     : `Data dikirim pada : ${submitDate}`;
 
+  const identity = getAppIdentity();
   const html = `
-      <h2 style="text-align:center;margin:20px 0 5px;font-size:16px;font-weight:bold;color:#000;">${title}</h2>
-      <p style="font-size:12px;margin:8px 0;color:#000;">Di cetak pada : ${printDate}</p>
-      <p style="font-size:12px;margin:0 0 15px;color:#000;">${thirdLine}</p>
+      <h2 style="text-align:center;margin:20px 0 5px;font-size:16px;font-weight:bold;color:#000;">${escapeHtmlText(title)}</h2>
+      <p style="font-size:12px;margin:8px 0;color:#000;">Di cetak pada : ${escapeHtmlText(printDate)}</p>
+      <p style="font-size:12px;margin:0 0 15px;color:#000;">${escapeHtmlText(thirdLine)}</p>
       ${buildTable(columns, data)}
       <div style="margin-top:30px;text-align:center;font-size:10px;color:#999;border-top:1px solid #ddd;padding-top:10px;">
-        © ${new Date().getFullYear()} Kantor Pertanahan Kabupaten Bima
+        © ${new Date().getFullYear()} ${escapeHtmlText(identity.institutionFull)}
       </div>
     `;
 

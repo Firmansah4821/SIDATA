@@ -1,10 +1,27 @@
 import { useState, useEffect, useRef } from 'react';
-import { Menu, CalendarDays, LogOut, ChevronDown, Palette, User, Search, ArrowRight } from 'lucide-react';
+import {
+  Menu,
+  CalendarDays,
+  LogOut,
+  Palette,
+  Search,
+  ArrowRight,
+  UserCircle,
+} from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import ThemePanel from './ThemePanel';
 import { DataType, typeLabels } from '@/lib/sidata-config';
 
-const ALL_TYPES: DataType[] = ['surat_masuk', 'surat_keluar', 'buku_tamu', 'inventaris_dokumen', 'pengajuan_bpn', 'perjalanan_dinas', 'agenda_rapat', 'lembur'];
+const ALL_TYPES: DataType[] = [
+  'surat_masuk',
+  'surat_keluar',
+  'buku_tamu',
+  'inventaris_dokumen',
+  'pengajuan_bpn',
+  'perjalanan_dinas',
+  'agenda_rapat',
+  'lembur',
+];
 
 interface AppHeaderProps {
   isAdmin: boolean;
@@ -12,12 +29,31 @@ interface AppHeaderProps {
   avatarUrl?: string | null;
   onToggleSidebar: () => void;
   onLogout: () => void;
+  onOpenProfile?: () => void;
   onSearchChange?: (query: string) => void;
   onSearchSubmit?: (query: string, type?: DataType) => void;
   searchHint?: string;
 }
 
-export default function AppHeader({ isAdmin, currentUser, avatarUrl, onToggleSidebar, onLogout, onSearchChange, onSearchSubmit, searchHint }: AppHeaderProps) {
+function getInitials(name?: string): string {
+  const clean = (name || '').trim();
+  if (!clean) return 'SD';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+export default function AppHeader({
+  isAdmin,
+  currentUser,
+  avatarUrl,
+  onToggleSidebar,
+  onLogout,
+  onOpenProfile,
+  onSearchChange,
+  onSearchSubmit,
+  searchHint,
+}: AppHeaderProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -27,10 +63,16 @@ export default function AppHeader({ isAdmin, currentUser, avatarUrl, onToggleSid
   const paletteRef = useRef<HTMLButtonElement>(null);
   const themePanelRef = useRef<HTMLDivElement>(null);
 
-  const todayDate = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const todayDate = new Date().toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
   const trimmed = query.trim().toLowerCase();
-  const matches = trimmed ? ALL_TYPES.filter(t => typeLabels[t].toLowerCase().includes(trimmed)) : [];
+  const matches = trimmed
+    ? ALL_TYPES.filter((t) => typeLabels[t].toLowerCase().includes(trimmed))
+    : [];
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -42,7 +84,6 @@ export default function AppHeader({ isAdmin, currentUser, avatarUrl, onToggleSid
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  // Tutup panel Tema & Warna saat klik di luar panel dan tombol palet.
   useEffect(() => {
     if (!themeOpen) return;
     const handler = (e: MouseEvent) => {
@@ -76,40 +117,46 @@ export default function AppHeader({ isAdmin, currentUser, avatarUrl, onToggleSid
     }
   };
 
+  const initials = getInitials(currentUser);
+
   return (
-    <header className="relative h-[68px] px-4 md:px-6 flex items-center justify-between gap-3 flex-shrink-0 z-[100]">
-      {/* Left: hamburger + search pill */}
+    <header className="relative h-[66px] px-4 md:px-6 bg-card border-b border-border/80 flex items-center justify-between gap-3 flex-shrink-0 z-[100]">
+      {/* Left: hamburger + crisp search box */}
       <div className="relative flex items-center gap-3 flex-1 min-w-0">
         <button
           onClick={onToggleSidebar}
           title="Menu"
-          className="w-10 h-10 shrink-0 rounded-xl bg-foreground/[0.05] hover:bg-foreground/[0.09] border border-foreground/10 flex items-center justify-center text-foreground transition-all active:scale-95"
+          aria-label="Toggle menu navigasi"
+          className="w-9 h-9 shrink-0 rounded-lg hover:bg-muted flex items-center justify-center text-foreground/80 transition-colors active:scale-95"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div ref={searchRef} className="relative w-full max-w-[420px] min-w-0">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+        <div ref={searchRef} className="relative w-full max-w-[340px] min-w-0">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
           <input
             type="text"
             value={query}
-            onChange={e => handleQueryChange(e.target.value)}
+            onChange={(e) => handleQueryChange(e.target.value)}
             onFocus={() => setSearchOpen(true)}
             onBlur={() => setTimeout(() => setSearchOpen(false), 140)}
             onKeyDown={handleKeyDown}
             placeholder="Cari Surat..."
             aria-label="Cari data"
-            className="w-full h-11 pl-11 pr-4 rounded-full bg-foreground/[0.05] border border-foreground/10 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/15 transition-all"
+            className="w-full h-10 pl-10 pr-4 rounded-lg bg-muted/40 border border-border text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:bg-card focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-all"
           />
 
           {searchOpen && query.trim() && (
             <div className="absolute top-[calc(100%+8px)] left-0 w-full min-w-[250px] bg-card border border-border rounded-xl shadow-xl z-[60] overflow-hidden animate-slide-up">
               {matches.length > 0 ? (
-                matches.map(type => (
+                matches.map((type) => (
                   <button
                     key={type}
                     type="button"
-                    onMouseDown={e => { e.preventDefault(); submitSearch(type); }}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      submitSearch(type);
+                    }}
                     className="w-full px-4 py-2.5 text-left text-sm flex items-center justify-between gap-3 text-foreground hover:bg-muted transition-colors"
                   >
                     <span className="truncate">{typeLabels[type]}</span>
@@ -126,23 +173,25 @@ export default function AppHeader({ isAdmin, currentUser, avatarUrl, onToggleSid
         </div>
       </div>
 
-      {/* Right: date, notifications, dark mode, profile */}
-      <div className="relative flex items-center gap-1 md:gap-2 shrink-0">
-        <div className="hidden sm:flex items-center gap-2 h-10 px-3 rounded-full">
-          <CalendarDays className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-          <span className="text-[13.5px] font-semibold text-foreground/80 whitespace-nowrap">{todayDate}</span>
+      {/* Right: date, notifications, theme palette, avatar */}
+      <div className="relative flex items-center gap-1.5 md:gap-2.5 shrink-0">
+        <div className="hidden sm:flex items-center gap-2 h-9 px-2.5 rounded-lg">
+          <CalendarDays className="w-4 h-4 text-primary" />
+          <span className="text-[13px] font-semibold text-foreground/85 whitespace-nowrap">
+            {todayDate}
+          </span>
         </div>
 
         {isAdmin && (
-          <div className="w-10 h-10 flex items-center justify-center">
+          <div className="w-9 h-9 flex items-center justify-center">
             <NotificationBell />
           </div>
         )}
 
         <button
           ref={paletteRef}
-          onClick={() => setThemeOpen(open => !open)}
-          className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-foreground/[0.07] transition-all duration-200 active:scale-95"
+          onClick={() => setThemeOpen((open) => !open)}
+          className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-muted transition-all duration-200 active:scale-95"
           title="Tema & Warna"
           aria-label="Tema & Warna"
           aria-expanded={themeOpen}
@@ -158,35 +207,55 @@ export default function AppHeader({ isAdmin, currentUser, avatarUrl, onToggleSid
         <div className="relative" ref={dropdownRef}>
           <button
             onClick={() => setDropdownOpen(!dropdownOpen)}
-            className="h-10 pl-1 pr-2 rounded-full flex items-center gap-1.5 hover:bg-foreground/[0.07] transition-all duration-200 active:scale-95"
+            aria-label="Menu akun pengguna"
+            className="w-9 h-9 rounded-full overflow-hidden bg-primary text-primary-foreground flex items-center justify-center text-xs font-extrabold tracking-wide shadow-sm ring-2 ring-primary/15 hover:opacity-95 transition-all active:scale-95"
           >
-            <div className="w-8 h-8 rounded-full overflow-hidden bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center flex-shrink-0 ring-2 ring-white/60 shadow">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-              ) : (
-                <User className="w-4 h-4 text-white" />
-              )}
-            </div>
-            <ChevronDown className={`w-3.5 h-3.5 text-foreground/60 transition-transform duration-200 ${dropdownOpen ? 'rotate-180' : ''}`} />
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+            ) : (
+              <span>{initials}</span>
+            )}
           </button>
+
           {dropdownOpen && (
-            <div className="absolute top-full right-0 mt-2 bg-card border border-border rounded-xl min-w-[180px] shadow-xl z-50 overflow-hidden animate-slide-up">
+            <div className="absolute top-full right-0 mt-2 bg-card border border-border rounded-xl min-w-[205px] shadow-xl z-50 overflow-hidden animate-slide-up">
               <div className="px-4 py-3 border-b border-border flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full overflow-hidden bg-muted flex items-center justify-center flex-shrink-0">
+                <div className="w-9 h-9 rounded-full overflow-hidden bg-primary text-primary-foreground flex items-center justify-center text-xs font-extrabold flex-shrink-0">
                   {avatarUrl ? (
                     <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                   ) : (
-                    <User className="w-4 h-4 text-muted-foreground" />
+                    <span>{initials}</span>
                   )}
                 </div>
-                <div>
-                  <p className="text-xs font-semibold text-foreground truncate max-w-[120px]">{currentUser}</p>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">{isAdmin ? 'Administrator' : 'Operator'}</p>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-foreground truncate">{currentUser}</p>
+                  <p className="text-[10.5px] text-muted-foreground mt-0.5">
+                    {isAdmin ? 'Administrator' : 'Operator'}
+                  </p>
                 </div>
               </div>
-              <div className="border-t border-border py-1">
-                <button onClick={() => { onLogout(); setDropdownOpen(false); }} className="w-full px-4 py-2.5 text-left text-sm text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2.5">
-                  <LogOut className="w-4 h-4" /> Logout
+              <div className="py-1">
+                {onOpenProfile && (
+                  <button
+                    onClick={() => {
+                      onOpenProfile();
+                      setDropdownOpen(false);
+                    }}
+                    className="w-full px-4 py-2 text-left text-sm text-foreground hover:bg-muted transition-colors flex items-center gap-2.5"
+                  >
+                    <UserCircle className="w-4 h-4 text-muted-foreground" />
+                    Profil Pengguna
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    onLogout();
+                    setDropdownOpen(false);
+                  }}
+                  className="w-full px-4 py-2 text-left text-sm text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-2.5"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Keluar
                 </button>
               </div>
             </div>

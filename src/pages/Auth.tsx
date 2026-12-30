@@ -10,9 +10,9 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { consumeSessionExpired } from '@/hooks/useIdleTimeout';
+import { useAppIdentity } from '@/hooks/useAppIdentity';
 import ArchiveVaultAnimation from '@/components/sidata/ArchiveVaultAnimation';
 import { isSupabaseConfigured } from '@/integrations/supabase/client';
-import logoBima from '@/assets/logo-bima.png';
 
 interface AuthError {
   message?: string;
@@ -39,6 +39,7 @@ function getQuickOperatorCredentials(): { username: string; password: string } {
 }
 
 export default function AuthPage({ onSignIn }: AuthPageProps) {
+  const { identity, logoSrc } = useAppIdentity();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -133,21 +134,21 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
               <div className="flex flex-col items-center sm:items-start text-center sm:text-left max-w-[270px] shrink-0">
                 <div className="w-[68px] h-[68px] flex items-center justify-center drop-shadow-[0_8px_18px_rgba(0,0,0,0.32)]">
                   <img
-                    src={logoBima}
-                    alt="Logo Kementerian ATR/BPN Kabupaten Bima"
+                    src={logoSrc}
+                    alt={`Logo ${identity.institutionFull}`}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-contain"
                   />
                 </div>
 
                 <h1 className="text-[40px] sm:text-[44px] leading-none font-black tracking-[0.02em] text-white mt-5">
-                  SIDATA
+                  {identity.appName}
                 </h1>
                 <p className="text-[15.5px] font-semibold text-white/95 mt-2.5 leading-snug">
-                  Sistem Informasi Data Pertanahan
+                  {identity.appSubtitle}
                 </p>
                 <p className="text-[12px] font-medium tracking-[0.09em] text-white/75 uppercase mt-1.5">
-                  KANTOR PERTANAHAN KAB. BIMA
+                  {identity.institutionShort}
                 </p>
               </div>
 
@@ -160,7 +161,7 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
             {/* Footer Kiri Bawah */}
             <div className="relative z-10 pt-4 text-center sm:text-left">
               <p className="text-[12px] font-medium text-white/75 tracking-[0.01em]">
-                Kantor Pertanahan Kabupaten Bima
+                {identity.institutionFull}
               </p>
             </div>
           </section>
@@ -171,10 +172,10 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
               {/* Header Form */}
               <div className="text-center mb-8">
                 <h2 className="text-[27px] sm:text-[29px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
-                  Selamat Datang
+                  {identity.loginTitle}
                 </h2>
                 <p className="text-[13.5px] text-slate-500 dark:text-slate-400 mt-1.5 font-medium">
-                  Kantor Pertanahan Kabupaten Bima
+                  {identity.institutionFull}
                 </p>
               </div>
 
@@ -314,11 +315,7 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
             <footer className="pt-8 text-center">
               <p className="text-[11.5px] text-slate-400 dark:text-slate-500 inline-flex items-center justify-center gap-1.5 flex-wrap">
                 <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>Akses sistem terlindungi</span>
-                <span aria-hidden="true">•</span>
-                <span>© 2026 SIDATA</span>
-                <span aria-hidden="true">•</span>
-                <span>Versi 1.0.0</span>
+                <span>{identity.footerText}</span>
               </p>
             </footer>
           </section>

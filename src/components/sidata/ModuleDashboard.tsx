@@ -4,7 +4,8 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend,
 } from 'recharts';
-import { ArrowLeft, Briefcase, Calendar, Users, Loader2 } from 'lucide-react';
+import { ArrowLeft, Briefcase, Calendar, Users, Loader2, Printer } from 'lucide-react';
+import { printSummaryReport } from '@/lib/print-report';
 
 interface ModuleDashboardProps {
   type: DataType;
@@ -237,31 +238,63 @@ export default function ModuleDashboard({ type, records, loading, onBack, rootLa
 
   const total = items.length;
 
+  const handlePrintModuleSummary = () => {
+    const rows = freqData.length > 0
+      ? freqData.map((r) => ({ label: r.name, value: r.value }))
+      : monthlyData.map((m) => ({ label: `${m.month} ${activeYear}`, value: m.value }));
+    const colLabel = freqData.length > 0 ? cfg.freqColumn || 'Kategori' : 'Bulan';
+    printSummaryReport(
+      `Ringkasan Statistik ${typeLabels[type]}`,
+      `Rekapitulasi data ${typeLabels[type].toLowerCase()} (Tahun grafik ${activeYear})`,
+      [colLabel, 'Jumlah'],
+      rows,
+      [
+        { label: `Total ${typeLabels[type]}`, value: total },
+        { label: 'Rentang Data', value: yearRangeLabel },
+        { label: cfg.petugasLabel === 'Operator' ? 'Operator Aktif' : 'Petugas Aktif', value: petugasCount },
+      ]
+    );
+  };
+
   return (
     <div className="animate-fade-in space-y-6">
-      <div className="flex items-center gap-3">
-        <button
-          onClick={onBack}
-          className="w-10 h-10 rounded-xl bg-muted hover:bg-muted/70 flex items-center justify-center transition-colors shrink-0"
-          aria-label="Kembali"
-        >
-          <ArrowLeft className="w-5 h-5 text-foreground" />
-        </button>
-        <div>
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1 flex-wrap">
-            <button
-              type="button"
-              onClick={onBack}
-              className="font-medium hover:text-primary hover:underline transition-colors"
-            >
-              {rootLabel}
-            </button>
-            <span aria-hidden="true">›</span>
-            <span className="text-foreground font-semibold">{typeLabels[type]}</span>
-          </nav>
-          <h2 className="text-xl font-bold text-foreground">Dashboard {typeLabels[type]}</h2>
-          <p className="text-sm text-muted-foreground">Visualisasi data {typeLabels[type].toLowerCase()}</p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBack}
+            className="w-10 h-10 rounded-xl bg-muted hover:bg-muted/70 flex items-center justify-center transition-colors shrink-0"
+            aria-label="Kembali"
+          >
+            <ArrowLeft className="w-5 h-5 text-foreground" />
+          </button>
+          <div>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1 flex-wrap">
+              <button
+                type="button"
+                onClick={onBack}
+                className="font-medium hover:text-primary hover:underline transition-colors"
+              >
+                {rootLabel}
+              </button>
+              <span aria-hidden="true">›</span>
+              <span className="text-foreground font-semibold">{typeLabels[type]}</span>
+            </nav>
+            <h2 className="text-xl font-bold text-foreground">Dashboard {typeLabels[type]}</h2>
+            <p className="text-sm text-muted-foreground">Visualisasi data {typeLabels[type].toLowerCase()}</p>
+          </div>
         </div>
+
+        {!loading && total > 0 && (
+          <button
+            type="button"
+            onClick={handlePrintModuleSummary}
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-semibold border border-input bg-card hover:bg-muted text-foreground transition-all active:scale-95 shadow-sm whitespace-nowrap shrink-0"
+            title={`Cetak ringkasan ${typeLabels[type]}`}
+          >
+            <Printer className="w-4 h-4 text-primary shrink-0" />
+            <span>Cetak</span>
+          </button>
+        )}
       </div>
 
       {loading ? (

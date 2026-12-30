@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, CalendarDays, Loader2, AlertTriangle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarDays, Loader2, AlertTriangle, Printer } from 'lucide-react';
 import {
   DataType, SidataRecord, typeLabels, getSummary,
 } from '@/lib/sidata-config';
+import { printReportTable } from '@/lib/print-report';
 
 interface CalendarViewProps {
   type: DataType;
@@ -207,14 +208,32 @@ export default function CalendarView({ type, records, loading, onSelectType, onV
               ? 'bg-warning/10 border-warning/40'
               : 'bg-orange-50 dark:bg-orange-500/5 border-orange-200 dark:border-orange-500/30'
           }`}>
-            <p className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
-              <span>📅 {typeLabels[type]} pada {formatSelectedDate(selectedDate)}:</span>
-              {selectedRecords.some(hasConflict) && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning/20 text-warning text-[11px] font-semibold">
-                  <AlertTriangle className="w-3 h-3" /> Bentrok jadwal
-                </span>
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+              <p className="text-sm font-semibold text-foreground flex items-center gap-2 flex-wrap">
+                <span>📅 {typeLabels[type]} pada {formatSelectedDate(selectedDate)}:</span>
+                {selectedRecords.some(hasConflict) && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning/20 text-warning text-[11px] font-semibold">
+                    <AlertTriangle className="w-3 h-3" /> Bentrok jadwal
+                  </span>
+                )}
+              </p>
+              {selectedRecords.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    printReportTable(
+                      type,
+                      selectedRecords,
+                      `Tanggal: ${formatSelectedDate(selectedDate)}`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border border-input bg-card hover:bg-muted text-foreground transition-all active:scale-95 whitespace-nowrap shrink-0"
+                >
+                  <Printer className="w-3.5 h-3.5 text-primary" />
+                  <span>Cetak</span>
+                </button>
               )}
-            </p>
+            </div>
             {selectedRecords.length === 0 ? (
               <p className="text-sm text-muted-foreground">Tidak ada data.</p>
             ) : (

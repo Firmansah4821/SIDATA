@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { SidataRecord, DataType, FormField, typeLabels, formFields, extraFilters, reportDateField } from '@/lib/sidata-config';
 import { buildFileDirectUrl, getCleanStorageFileName } from '@/lib/file-link-utils';
-import { Search, Trash2, Inbox, Download, FileSpreadsheet, ChevronLeft, ChevronRight, X, ChevronDown, Loader2, Pencil, AlertTriangle, Paperclip } from 'lucide-react';
+import { printReportTable, printSingleRecord } from '@/lib/print-report';
+import { Search, Trash2, Inbox, Download, FileSpreadsheet, ChevronLeft, ChevronRight, X, ChevronDown, Loader2, Pencil, AlertTriangle, Paperclip, Printer } from 'lucide-react';
 import { CalendarDays } from 'lucide-react';
 
 const PAGE_SIZE = 8;
@@ -248,6 +249,17 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
 
   const clearSearch = () => { setSearch(''); setPage(0); };
 
+  const handlePrintFiltered = () => {
+    const parts: string[] = [];
+    if (search.trim()) parts.push(`Pencarian: "${search.trim()}"`);
+    for (const def of filtersForType) {
+      const val = filterValues[def.field];
+      if (val) parts.push(`${def.label}: ${val}`);
+    }
+    if (dateFilter) parts.push(`${dateLabel}: ${formatDateValue(dateFilter)}`);
+    printReportTable(activeType, filtered, parts.length > 0 ? parts.join(' • ') : undefined);
+  };
+
   const thClass = "px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap";
 
   return (
@@ -260,19 +272,19 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
         </span>
       </div>
 
-      {/* Search + Filters + Export — single row */}
-      <div className="flex gap-2 sm:gap-3 flex-wrap items-center">
-        <div className="flex-1 min-w-[180px] relative">
+      {/* Search + Filters + Cetak + Eksport — proportional single row */}
+      <div className="flex gap-2 sm:gap-2.5 flex-wrap lg:flex-nowrap items-center">
+        <div className="flex-[1.2] min-w-[165px] relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input
             type="text"
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(0); }}
             placeholder={`Cari ${typeLabels[activeType].toLowerCase()}...`}
-            className="w-full h-10 pl-10 pr-10 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all"
+            className="w-full h-10 pl-9 pr-9 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all"
           />
           {search && (
-            <button onClick={clearSearch} className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-muted flex items-center justify-center hover:bg-destructive/20 transition-colors" title="Hapus pencarian">
+            <button onClick={clearSearch} className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-muted flex items-center justify-center hover:bg-destructive/20 transition-colors" title="Hapus pencarian">
               <X className="w-3 h-3 text-muted-foreground" />
             </button>
           )}
@@ -283,17 +295,17 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
           if (def.type === 'date') {
             const dateValue = filterValues[def.field] || '';
             return (
-              <div key={def.field} className="relative flex-1 min-w-[180px]">
+              <div key={def.field} className="relative flex-1 min-w-[140px]">
                 <CalendarDays className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
                 <input
                   type="date"
                   value={dateValue}
                   onChange={e => { setFilterValues(prev => ({ ...prev, [def.field]: e.target.value })); setPage(0); }}
-                  className={`w-full h-10 pl-10 pr-8 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all cursor-pointer ${!dateValue ? 'text-transparent' : ''}`}
+                  className={`w-full h-10 pl-9 pr-7 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all cursor-pointer ${!dateValue ? 'text-transparent' : ''}`}
                   title={`Filter ${def.label}`}
                 />
                 {!dateValue && (
-                  <span className="absolute left-10 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none truncate">
+                  <span className="absolute left-9 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none truncate max-w-[calc(100%-3rem)]">
                     {def.placeholder || `Cari ${def.label.toLowerCase()}`}
                   </span>
                 )}
@@ -301,7 +313,7 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
                   <button
                     type="button"
                     onClick={() => { setFilterValues(prev => { const n = { ...prev }; delete n[def.field]; return n; }); setPage(0); }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-muted flex items-center justify-center hover:bg-destructive/20 transition-colors"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-muted flex items-center justify-center hover:bg-destructive/20 transition-colors"
                     title="Hapus filter tanggal"
                   >
                     <X className="w-3 h-3 text-muted-foreground" />
@@ -311,11 +323,11 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
             );
           }
           return (
-            <div key={def.field} className="relative flex-1 min-w-[180px]">
+            <div key={def.field} className="relative flex-1 min-w-[140px]">
               <select
                 value={filterValues[def.field] || ''}
                 onChange={e => { setFilterValues(prev => ({ ...prev, [def.field]: e.target.value })); setPage(0); }}
-                className="w-full h-10 pl-3 pr-8 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all appearance-none cursor-pointer"
+                className="w-full h-10 pl-3 pr-8 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all appearance-none cursor-pointer truncate"
                 title={`Filter ${def.label}`}
               >
                 <option value="">Semua {def.label}</option>
@@ -328,20 +340,20 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
           );
         })}
 
-        {/* Filter kalender — TEPAT SATU date picker, sejajar antara dropdown dan Eksport */}
+        {/* Filter kalender — sejajar dengan dropdown, Cetak, dan Eksport */}
         {dateField && (
-          <div className="relative flex-1 min-w-[180px]">
+          <div className="relative flex-1 min-w-[140px]">
             <CalendarDays className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <input
               type="date"
               value={dateFilter}
               onChange={e => { setDateFilter(e.target.value); setPage(0); }}
-              className={`w-full h-10 pl-10 pr-8 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all cursor-pointer ${!dateFilter ? 'text-transparent' : ''}`}
+              className={`w-full h-10 pl-9 pr-7 border border-input rounded-xl text-sm bg-card text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/10 transition-all cursor-pointer ${!dateFilter ? 'text-transparent' : ''}`}
               title={`Filter ${dateLabel}`}
               aria-label={`Filter ${dateLabel}`}
             />
             {!dateFilter && (
-              <span className="absolute left-10 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none truncate">
+              <span className="absolute left-9 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none truncate max-w-[calc(100%-3rem)]">
                 Pilih tanggal
               </span>
             )}
@@ -349,7 +361,7 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
               <button
                 type="button"
                 onClick={() => { setDateFilter(''); setPage(0); }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-muted flex items-center justify-center hover:bg-destructive/20 transition-colors"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-muted flex items-center justify-center hover:bg-destructive/20 transition-colors"
                 title="Hapus filter tanggal"
               >
                 <X className="w-3 h-3 text-muted-foreground" />
@@ -358,20 +370,34 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
           </div>
         )}
 
+        {/* Tombol Cetak — proporsional & sejajar dengan Search dan Eksport */}
+        <button
+          type="button"
+          onClick={handlePrintFiltered}
+          disabled={filtered.length === 0}
+          className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-semibold border border-input bg-card hover:bg-muted text-foreground transition-all active:scale-95 shadow-sm whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+          title={`Cetak laporan ${typeLabels[activeType]}`}
+        >
+          <Printer className="w-4 h-4 text-primary shrink-0" />
+          <span>Cetak</span>
+        </button>
+
         {/* Eksport Dropdown */}
-        <div className="relative" ref={dropdownRef}>
+        <div className="relative shrink-0" ref={dropdownRef}>
           <button
+            type="button"
             onClick={() => setDropdownOpen(!dropdownOpen)}
-            className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-all active:scale-95 shadow-sm whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-all active:scale-95 shadow-sm whitespace-nowrap"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4 shrink-0" />
             <span>Eksport</span>
-            <ChevronDown className={`w-3 h-3 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform shrink-0 ${dropdownOpen ? 'rotate-180' : ''}`} />
           </button>
           {dropdownOpen && (
             <div className="absolute right-0 top-full mt-1 w-64 bg-card border border-border rounded-xl shadow-lg z-20 overflow-hidden animate-fade-in">
               <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/40">Eksport Semua Data</div>
               <button
+                type="button"
                 onClick={() => { onExportAllByType(activeType); setDropdownOpen(false); }}
                 className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
               >
@@ -380,6 +406,7 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
               </button>
               {onExportAllExcelByType && (
                 <button
+                  type="button"
                   onClick={() => { onExportAllExcelByType(activeType); setDropdownOpen(false); }}
                   className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors border-t border-border"
                 >
@@ -408,7 +435,7 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
                   {columns.map(col => (
                     <th key={col.id} className={thClass}>{col.label}</th>
                   ))}
-                  <th className={`${thClass} text-center w-[130px]`}>Aksi</th>
+                  <th className={`${thClass} text-center w-[156px]`}>Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -496,6 +523,15 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
                         <td className="px-4 py-3.5 text-center align-top">
                           <div className="flex gap-1.5 justify-center">
                             <button
+                              type="button"
+                              onClick={() => printSingleRecord(item)}
+                              className="w-8 h-8 rounded-full flex items-center justify-center bg-primary/10 text-primary hover:bg-primary/20 transition-all active:scale-95"
+                              title="Cetak Data"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => onExport(item)}
                               className="w-8 h-8 rounded-full flex items-center justify-center bg-success/10 text-success hover:bg-success/20 transition-all active:scale-95"
                               title="Unduh PDF"
@@ -503,11 +539,11 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
                               <Download className="w-4 h-4" />
                             </button>
                             {onEdit && (
-                              <button onClick={() => onEdit(item)} className="w-8 h-8 rounded-full bg-warning/10 text-warning hover:bg-warning/20 flex items-center justify-center transition-all active:scale-95" title="Edit Data">
+                              <button type="button" onClick={() => onEdit(item)} className="w-8 h-8 rounded-full bg-warning/10 text-warning hover:bg-warning/20 flex items-center justify-center transition-all active:scale-95" title="Edit Data">
                                 <Pencil className="w-4 h-4" />
                               </button>
                             )}
-                            <button onClick={() => onDelete(item)} className="w-8 h-8 rounded-full bg-destructive/10 text-destructive hover:bg-destructive/20 flex items-center justify-center transition-all active:scale-95" title="Hapus">
+                            <button type="button" onClick={() => onDelete(item)} className="w-8 h-8 rounded-full bg-destructive/10 text-destructive hover:bg-destructive/20 flex items-center justify-center transition-all active:scale-95" title="Hapus">
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </div>

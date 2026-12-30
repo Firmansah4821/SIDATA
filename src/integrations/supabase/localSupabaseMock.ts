@@ -793,6 +793,40 @@ export function createLocalSupabaseMock(): SupabaseClient<Database> {
         emitAuth('SIGNED_IN', session);
         return { data: { user: session.user, session }, error: null };
       },
+      async updateUser(attrs: { password?: string; email?: string; data?: Record<string, unknown> }) {
+        db = loadDb();
+        currentSession = loadSession();
+        if (!currentSession) {
+          return { data: { user: null }, error: { message: 'Sesi tidak ditemukan' } };
+        }
+        const user = db.auth_users.find((u) => u.id === currentSession?.user.id);
+        if (!user) {
+          return { data: { user: null }, error: { message: 'Pengguna tidak ditemukan' } };
+        }
+        if (attrs.password) {
+          user.password = attrs.password;
+        }
+        if (attrs.email) {
+          user.email = attrs.email;
+        }
+        if (attrs.data) {
+          currentSession = {
+            ...currentSession,
+            user: {
+              ...currentSession.user,
+              email: user.email,
+              user_metadata: {
+                ...currentSession.user.user_metadata,
+                ...attrs.data,
+              },
+            },
+          };
+          saveSession(currentSession);
+        }
+        saveDb(db);
+        emitAuth('USER_UPDATED', currentSession);
+        return { data: { user: currentSession.user }, error: null };
+      },
       async signOut() {
         currentSession = null;
         saveSession(null);

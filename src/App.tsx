@@ -20,8 +20,11 @@ const App = () => (
           <Route path="/" element={<Index />} />
           <Route path="/open-file" element={<OpenFileRedirect />} />
           {/* Pengaturan — khusus Admin (Petugas ditolak "Khusus Admin") */}
+          <Route path="/pengaturan" element={<PengaturanRouteGuard />} />
+          <Route path="/pengaturan/profil" element={<PengaturanRouteGuard />} />
           <Route path="/pengaturan/log-aktivitas" element={<PengaturanRouteGuard />} />
           <Route path="/pengaturan/backup-restore" element={<PengaturanRouteGuard />} />
+          <Route path="/pengaturan/identitas" element={<PengaturanRouteGuard />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -6,49 +6,49 @@
 
 @layer base {
   :root {
-    --background: 44 70% 96%;
+    --background: 210 25% 97%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
-    --primary: 174 72% 36%;
+    --primary: 152 68% 36%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 44 50% 94%;
+    --secondary: 210 24% 94%;
     --secondary-foreground: 222 47% 20%;
-    --muted: 44 40% 93%;
+    --muted: 210 20% 94%;
     --muted-foreground: 215 16% 47%;
-    --accent: 44 50% 92%;
+    --accent: 152 40% 94%;
     --accent-foreground: 222 47% 11%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
-    --success: 142 71% 45%;
+    --success: 152 68% 36%;
     --success-foreground: 0 0% 100%;
     --info: 199 89% 48%;
     --info-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
-    --border: 40 25% 88%;
-    --input: 40 25% 86%;
-    --ring: 174 72% 36%;
+    --border: 214 20% 89%;
+    --input: 214 20% 86%;
+    --ring: 152 68% 36%;
     --radius: 0.75rem;
     --header-from: 221 83% 53%;
     --header-to: 224 76% 42%;
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 222 47% 11%;
-    --sidebar-primary: 221 83% 53%;
+    --sidebar-background: 222 54% 10%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-primary: 152 68% 36%;
     --sidebar-primary-foreground: 210 40% 98%;
-    --sidebar-accent: 214 95% 96%;
-    --sidebar-accent-foreground: 221 83% 53%;
-    --sidebar-border: 214 32% 91%;
-    --sidebar-ring: 221 83% 53%;
+    --sidebar-accent: 152 48% 18%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 218 40% 18%;
+    --sidebar-ring: 152 68% 36%;
     /* SIDATA brand navy (sidebar + login panel) */
-    --navy-900: #111b2e;
-    --navy-800: #16233b;
-    --navy-700: #1c2e52;
-    /* Sidebar active chip (di-override per aksen di bagian Tema & Warna) */
-    --sidebar-active-bg: #f7f3e6;
-    --sidebar-active-fg: #16233b;
+    --navy-900: #0b1426;
+    --navy-800: #111c33;
+    --navy-700: #182745;
+    /* Sidebar active highlight */
+    --sidebar-active-bg: rgba(255, 255, 255, 0.08);
+    --sidebar-active-fg: #ffffff;
   }
 
   .dark {
@@ -58,7 +58,7 @@
     --card-foreground: 210 40% 98%;
     --popover: 220 52% 13%;
     --popover-foreground: 210 40% 98%;
-    --primary: 168 76% 42%;
+    --primary: 156 68% 44%;
     --primary-foreground: 222 58% 9%;
     --secondary: 219 45% 17%;
     --secondary-foreground: 210 40% 98%;
@@ -68,7 +68,7 @@
     --accent-foreground: 210 40% 98%;
     --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
-    --success: 142 71% 45%;
+    --success: 152 68% 44%;
     --success-foreground: 0 0% 100%;
     --info: 199 89% 48%;
     --info-foreground: 0 0% 100%;
@@ -76,17 +76,17 @@
     --warning-foreground: 0 0% 100%;
     --border: 218 40% 22%;
     --input: 218 40% 22%;
-    --ring: 168 76% 42%;
+    --ring: 156 68% 44%;
     --header-from: 222 58% 9%;
     --header-to: 160 70% 32%;
     --sidebar-background: 222 60% 8%;
     --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 168 76% 42%;
+    --sidebar-primary: 156 68% 44%;
     --sidebar-primary-foreground: 222 58% 9%;
     --sidebar-accent: 162 60% 18%;
     --sidebar-accent-foreground: 0 0% 100%;
     --sidebar-border: 218 40% 18%;
-    --sidebar-ring: 168 76% 42%;
+    --sidebar-ring: 156 68% 44%;
   }
 }
 
@@ -108,6 +108,14 @@
     color: #ffffff;
   }
 
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
   .animate-fade-in {
     animation: fadeIn 0.35s ease;
   }
@@ -123,18 +131,18 @@
 
   /* ── SIDATA navy sidebar ── */
   .sidata-sidebar {
-    background: linear-gradient(180deg, hsl(217 49% 19%) 0%, hsl(222 50% 13%) 55%, hsl(226 52% 10%) 100%);
+    background: linear-gradient(180deg, #0c172b 0%, #0a1223 58%, #080f1e 100%);
     color: #ffffff;
   }
 
   /* Parent menu bersubmenu yang terbuka (bukan item aktif) — tint mengikuti aksen */
   .sidata-nav-open {
-    background-color: hsl(var(--primary) / 0.25);
+    background-color: hsl(var(--primary) / 0.16);
   }
 
   /* Submenu item aktif — tint mengikuti aksen */
   .sidata-nav-sub-active {
-    background-color: hsl(var(--primary) / 0.5);
+    background-color: hsl(var(--primary) / 0.28);
   }
 
   /* ── Statistic card with thin corner wave accent ── */

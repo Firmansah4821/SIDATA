@@ -1,8 +1,16 @@
 import { useState, useCallback, useEffect } from 'react';
 import { DataType, SidataRecord, typeLabels } from '@/lib/sidata-config';
-import { loadRecords, loadRecordsByType, addRecord, getStats, loadStatsOnly, recomputeConflictsForDate } from '@/lib/sidata-store';
+import {
+  loadRecords,
+  loadRecordsByType,
+  addRecord,
+  getStats,
+  loadStatsOnly,
+  recomputeConflictsForDate,
+} from '@/lib/sidata-store';
 import { logAudit } from '@/lib/audit-logger';
 import { useIdleTimeout, markSessionExpired } from '@/hooks/useIdleTimeout';
+import { useAppIdentity } from '@/hooks/useAppIdentity';
 import AppHeader from '@/components/sidata/AppHeader';
 import Sidebar from '@/components/sidata/Sidebar';
 import StatsTable from '@/components/sidata/StatsTable';
@@ -12,7 +20,6 @@ import InputForm from '@/components/sidata/InputForm';
 import ProfileSection from '@/components/sidata/ProfileSection';
 import SidataToast, { showSidataToast } from '@/components/sidata/Toast';
 import { DashboardSkeleton } from '@/components/sidata/LoadingSkeleton';
-import { BarChart3, UserCircle } from 'lucide-react';
 import type { AuthState } from '@/hooks/useAuth';
 
 type UserView = 'dashboard' | 'input' | 'profil' | 'module-dashboard' | 'kalender';
@@ -22,8 +29,18 @@ interface UserDashboardProps {
 }
 
 export default function UserDashboard({ auth }: UserDashboardProps) {
+  const { identity } = useAppIdentity();
   const [records, setRecords] = useState<SidataRecord[]>([]);
- const [stats, setStats] = useState<Record<DataType, number>>({ surat_masuk: 0, surat_keluar: 0, buku_tamu: 0, inventaris_dokumen: 0, pengajuan_bpn: 0, perjalanan_dinas: 0, agenda_rapat: 0, lembur: 0 });
+  const [stats, setStats] = useState<Record<DataType, number>>({
+    surat_masuk: 0,
+    surat_keluar: 0,
+    buku_tamu: 0,
+    inventaris_dokumen: 0,
+    pengajuan_bpn: 0,
+    perjalanan_dinas: 0,
+    agenda_rapat: 0,
+    lembur: 0,
+  });
   const [view, setView] = useState<UserView>('dashboard');
   const [inputType, setInputType] = useState<DataType>('surat_masuk');
   const [sidebarVisible, setSidebarVisible] = useState(true);
@@ -34,11 +51,8 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
   const [loadedTypes, setLoadedTypes] = useState<Set<DataType>>(new Set());
   const [kalenderType, setKalenderType] = useState<DataType>('surat_masuk');
   const [kalenderLoading, setKalenderLoading] = useState(false);
-  const [topbarSearch, setTopbarSearch] = useState('');
 
   useIdleTimeout(async () => {
-    // Tandai dulu agar halaman login bisa menampilkan pesan kedaluwarsa sesi,
-    // lalu tutup sesi (token/sesi di penyimpanan browser ikut dibersihkan).
     markSessionExpired();
     await auth.signOut();
     showSidataToast('Sesi habis karena tidak aktif selama 15 menit', 'info');
@@ -50,39 +64,48 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     setStats(getStats(data));
   }, []);
 
-  const handleOpenModuleDashboard = useCallback(async (type: DataType) => {
-    setModuleDashboardType(type);
-    setView('module-dashboard');
-    if (!loadedTypes.has(type)) {
-      setModuleDashboardLoading(true);
+  const handleOpenModuleDashboard = useCallback(
+    async (type: DataType) => {
+      setModuleDashboardType(type);
+      setView('module-dashboard');
+      if (!loadedTypes.has(type)) {
+        setModuleDashboardLoading(true);
+        const data = await loadRecordsByType(type);
+        setRecords((prev) => {
+          const others = prev.filter((r) => r.type !== type);
+          return [...others, ...data];
+        });
+        setLoadedTypes((prev) => new Set(prev).add(type));
+        setModuleDashboardLoading(false);
+      }
+    },
+    [loadedTypes]
+  );
+
+  const loadTypeIfNeeded = useCallback(
+    async (type: DataType) => {
+      if (loadedTypes.has(type)) return;
       const data = await loadRecordsByType(type);
-      setRecords(prev => {
-        const others = prev.filter(r => r.type !== type);
+      setRecords((prev) => {
+        const others = prev.filter((r) => r.type !== type);
         return [...others, ...data];
       });
-      setLoadedTypes(prev => new Set(prev).add(type));
-      setModuleDashboardLoading(false);
-    }
-  }, [loadedTypes]);
+      setLoadedTypes((prev) => new Set(prev).add(type));
+    },
+    [loadedTypes]
+  );
 
-  const loadTypeIfNeeded = useCallback(async (type: DataType) => {
-    if (loadedTypes.has(type)) return;
-    const data = await loadRecordsByType(type);
-    setRecords(prev => {
-      const others = prev.filter(r => r.type !== type);
-      return [...others, ...data];
-    });
-    setLoadedTypes(prev => new Set(prev).add(type));
-  }, [loadedTypes]);
-
-  const handleSelectKalenderType = useCallback(async (type: DataType) => {
-    setKalenderType(type);
-    if (!loadedTypes.has(type)) {
-      setKalenderLoading(true);
-      await loadTypeIfNeeded(type);
-      setKalenderLoading(false);
-    }
-  }, [loadedTypes, loadTypeIfNeeded]);
+  const handleSelectKalenderType = useCallback(
+    async (type: DataType) => {
+      setKalenderType(type);
+      if (!loadedTypes.has(type)) {
+        setKalenderLoading(true);
+        await loadTypeIfNeeded(type);
+        setKalenderLoading(false);
+      }
+    },
+    [loadedTypes, loadTypeIfNeeded]
+  );
 
   const handleOpenKalender = useCallback(async () => {
     setView('kalender');
@@ -93,7 +116,6 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     }
   }, [loadedTypes, kalenderType, loadTypeIfNeeded]);
 
-  // Fast initial load: only fetch stats
   useEffect(() => {
     const init = async () => {
       setLoading(true);
@@ -116,13 +138,18 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     showSidataToast('Logout berhasil', 'info');
   };
 
-  const handleSubmitData = async (data: Record<string, any>) => {
+  const handleSubmitData = async (data: Record<string, unknown>) => {
     let result;
     try {
-      result = await addRecord({ ...data, type: inputType, submitted_at: new Date().toISOString() } as any);
-    } catch (err: any) {
+      result = await addRecord({
+        ...data,
+        type: inputType,
+        submitted_at: new Date().toISOString(),
+      } as Omit<SidataRecord, 'id'>);
+    } catch (err: unknown) {
       console.error('Submit failed:', err);
-      showSidataToast(`Gagal menyimpan: ${err?.message || 'Koneksi/database error'}`, 'error');
+      const msg = err instanceof Error ? err.message : 'Koneksi/database error';
+      showSidataToast(`Gagal menyimpan: ${msg}`, 'error');
       return;
     }
     if (!result) {
@@ -131,15 +158,15 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     }
     await logAudit('create', 'record', result.id, { type_label: typeLabels[inputType] });
     if (inputType === 'perjalanan_dinas' && data.tanggal_perjalanan) {
-      await recomputeConflictsForDate(data.tanggal_perjalanan);
+      await recomputeConflictsForDate(String(data.tanggal_perjalanan));
     }
     await refreshRecords();
     setView('dashboard');
     showSidataToast('Data berhasil dikirim', 'success');
   };
 
-  // stats already managed via state
-  const displayName = auth.profile?.full_name || auth.profile?.username || auth.user?.email || 'User';
+  const displayName =
+    auth.profile?.full_name || auth.profile?.username || auth.user?.email || 'Operator';
 
   const closeSidebarOnMobile = () => {
     if (window.innerWidth < 768) setSidebarVisible(false);
@@ -161,9 +188,9 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
           onSelectType={() => {}}
           onSelectLaporanType={() => {}}
           onAdminDashboard={() => {}}
+          onLogout={() => {}}
         />
         <div className="relative flex-1 flex flex-col overflow-hidden min-w-0">
-          <div aria-hidden="true" className="topbar-wave pointer-events-none absolute top-0 right-0 h-[220px] w-[65%] z-0" />
           <AppHeader
             isAdmin={false}
             currentUser={displayName}
@@ -180,9 +207,8 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     );
   }
 
-  const handleTopbarSearchSubmit = async (query: string, type?: DataType) => {
+  const handleTopbarSearchSubmit = async (_query: string, type?: DataType) => {
     const target = type || kalenderType;
-    setTopbarSearch(query);
     if (!type) return;
     setKalenderType(target);
     setView('kalender');
@@ -205,39 +231,58 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
         laporanSubmenuOpen={false}
         onToggleSubmenu={() => setSubmenuOpen(!submenuOpen)}
         onToggleLaporanSubmenu={() => {}}
-        onDashboard={() => { setView('dashboard'); closeSidebarOnMobile(); }}
-        onSelectType={(type) => { setInputType(type); setView('input'); setSubmenuOpen(false); closeSidebarOnMobile(); }}
+        onDashboard={() => {
+          setView('dashboard');
+          closeSidebarOnMobile();
+        }}
+        onSelectType={(type) => {
+          setInputType(type);
+          setView('input');
+          setSubmenuOpen(false);
+          closeSidebarOnMobile();
+        }}
         onSelectLaporanType={() => {}}
         onAdminDashboard={() => {}}
-        onProfil={() => { setView('profil'); closeSidebarOnMobile(); }}
-        onKalender={() => { handleOpenKalender(); closeSidebarOnMobile(); }}
+        onProfil={() => {
+          setView('profil');
+          closeSidebarOnMobile();
+        }}
+        onKalender={() => {
+          handleOpenKalender();
+          closeSidebarOnMobile();
+        }}
+        onLogout={handleLogout}
       />
       {sidebarVisible && (
-        <div className="fixed inset-0 bg-foreground/30 z-[998] md:hidden" onClick={() => setSidebarVisible(false)} />
+        <div
+          className="fixed inset-0 bg-foreground/30 z-[998] md:hidden"
+          onClick={() => setSidebarVisible(false)}
+        />
       )}
       <div className="relative flex-1 flex flex-col overflow-hidden min-w-0">
-        <div aria-hidden="true" className="topbar-wave pointer-events-none absolute top-0 right-0 h-[220px] w-[65%] z-0" />
         <AppHeader
           isAdmin={false}
           currentUser={displayName}
           avatarUrl={auth.profile?.avatar_url}
           onToggleSidebar={() => setSidebarVisible(!sidebarVisible)}
           onLogout={handleLogout}
-          onSearchChange={setTopbarSearch}
+          onOpenProfile={() => {
+            setView('profil');
+            closeSidebarOnMobile();
+          }}
           onSearchSubmit={handleTopbarSearchSubmit}
           searchHint="Data tidak ditemukan"
         />
-        <main className="flex-1 overflow-y-auto p-6 relative z-10">
+        <main className="flex-1 overflow-y-auto p-5 sm:p-7 relative z-10">
           {view === 'dashboard' && (
             <div className="animate-fade-in">
-              <div className="flex items-center gap-3.5 mb-6">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-400 to-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
-                  <BarChart3 className="w-6 h-6 text-white" />
-                </div>
-                <div>
-                  <h2 className="text-[26px] leading-tight font-extrabold text-foreground">Dashboard</h2>
-                  <p className="text-sm text-muted-foreground mt-0.5">Ringkasan data pertanahan</p>
-                </div>
+              <div className="mb-6">
+                <h2 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
+                  Dashboard Operator
+                </h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Ringkasan data {identity.appName} &mdash; {identity.institutionFull}.
+                </p>
               </div>
               <StatsTable stats={stats} onSelectType={handleOpenModuleDashboard} />
             </div>
@@ -255,30 +300,37 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
             <CalendarView
               type={kalenderType}
               records={records}
-              loading={kalenderLoading || (!loadedTypes.has(kalenderType))}
+              loading={kalenderLoading || !loadedTypes.has(kalenderType)}
               onSelectType={handleSelectKalenderType}
             />
           )}
           {view === 'input' && (
-            <InputForm type={inputType} onSubmit={handleSubmitData} onBack={() => setView('dashboard')} />
+            <InputForm
+              type={inputType}
+              onSubmit={handleSubmitData}
+              onBack={() => setView('dashboard')}
+            />
           )}
           {view === 'profil' && (
-            <div className="animate-fade-in">
-              <div className="flex items-center gap-3.5 mb-6">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-400 to-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
-                  <UserCircle className="w-6 h-6 text-white" />
-                </div>
-                <div>
-                  <h2 className="text-[26px] leading-tight font-extrabold text-foreground">Profil Saya</h2>
-                  <p className="text-sm text-muted-foreground mt-0.5">Kelola informasi profil Anda</p>
-                </div>
+            <div className="animate-fade-in space-y-6">
+              <div>
+                <h2 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
+                  Profil Pengguna
+                </h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Kelola informasi profil dan keamanan kata sandi akun Anda.
+                </p>
               </div>
               {auth.user && (
                 <ProfileSection
                   userId={auth.user.id}
+                  isAdmin={false}
+                  email={auth.profile?.email || auth.user.email}
+                  username={auth.profile?.username}
                   currentProfile={{
                     full_name: auth.profile?.full_name || null,
                     jabatan: auth.profile?.jabatan || null,
+                    avatar_url: auth.profile?.avatar_url,
                   }}
                   onProfileUpdate={() => auth.refreshProfile()}
                 />
