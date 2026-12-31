@@ -11,7 +11,7 @@ export default function Index() {
 
   if (auth.loading || !identityReady) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-background">
+      <div className="h-[100dvh] w-full flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
           <p className="text-sm text-muted-foreground font-medium">Memuat...</p>

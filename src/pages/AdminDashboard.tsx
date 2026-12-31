@@ -70,7 +70,9 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     initialRoute.isPengaturan ? 'admin-pengaturan' : 'admin-dashboard'
   );
   const [pengaturanTab, setPengaturanTab] = useState<PengaturanTab>(initialRoute.tab);
-  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [sidebarVisible, setSidebarVisible] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [submenuOpen, setSubmenuOpen] = useState(false);
   // Laporan submenu tertutup default — baru tampil setelah pengguna mengklik menu Laporan.
   const [laporanSubmenuOpen, setLaporanSubmenuOpen] = useState(false);
@@ -388,7 +390,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex overflow-hidden bg-background">
+      <div className="h-[100dvh] w-full flex overflow-hidden bg-background">
         <Sidebar
           visible={sidebarVisible}
           isAdmin={true}
@@ -435,7 +437,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
   }
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-background">
+    <div className="h-[100dvh] w-full flex overflow-hidden bg-background">
       <Sidebar
         visible={sidebarVisible}
         isAdmin={true}
@@ -486,7 +488,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
           onLogout={requestLogout}
           onOpenProfile={() => openPengaturan('profil')}
         />
-        <main className="flex-1 overflow-y-auto p-5 sm:p-6 relative z-10">
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-5 lg:p-6 relative z-10">
           {view === 'admin-dashboard' && (
             <div className="animate-fade-in">
               <StatsTable

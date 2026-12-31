@@ -21,11 +21,12 @@ export function useAppIdentity() {
   useEffect(() => {
     let active = true;
 
-    // Batas tunggu maksimal 1.4 detik agar perangkat baru tidak menampilkan kedipan logo default
+    // Tunggu sinkronisasi remote + preload logo hingga maksimal 4.5 detik pada perangkat/akun baru
+    // (perangkat yang sudah punya cache lokal langsung ready = true dalam 0ms)
     const fallbackTimer = !isInitialIdentitySynced()
       ? setTimeout(() => {
           if (active) setReady(true);
-        }, 1400)
+        }, 4500)
       : undefined;
 
     syncAppIdentityFromRemote().then((synced) => {

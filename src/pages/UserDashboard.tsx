@@ -49,7 +49,9 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
   });
   const [view, setView] = useState<UserView>('dashboard');
   const [inputType, setInputType] = useState<DataType>('surat_masuk');
-  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [sidebarVisible, setSidebarVisible] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [moduleDashboardType, setModuleDashboardType] = useState<DataType>('surat_masuk');
@@ -211,7 +213,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex overflow-hidden bg-background">
+      <div className="h-[100dvh] w-full flex overflow-hidden bg-background">
         <Sidebar
           visible={sidebarVisible}
           isAdmin={false}
@@ -256,7 +258,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
   }
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-background">
+    <div className="h-[100dvh] w-full flex overflow-hidden bg-background">
       <Sidebar
         visible={sidebarVisible}
         isAdmin={false}
@@ -306,7 +308,7 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
             closeSidebarOnMobile();
           }}
         />
-        <main className="flex-1 overflow-y-auto p-5 sm:p-6 relative z-10">
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-5 lg:p-6 relative z-10">
           {view === 'dashboard' && (
             <div className="animate-fade-in">
               <StatsTable

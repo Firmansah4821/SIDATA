@@ -75,9 +75,9 @@ export default function AppHeader({
   const institutionBadge = identity.institutionFull || 'Kantor Pertanahan Kabupaten Bima';
 
   return (
-    <header className="relative h-[68px] px-4 md:px-7 bg-[#fdfbf7] dark:bg-card border-b border-[#e6e0d4] dark:border-border/80 flex items-center justify-between gap-3 flex-shrink-0 z-[100]">
+    <header className="relative h-[64px] sm:h-[68px] px-3 sm:px-5 md:px-7 bg-[#fdfbf7] dark:bg-card border-b border-[#e6e0d4] dark:border-border/80 flex items-center justify-between gap-2 sm:gap-3 flex-shrink-0 z-[100]">
       {/* Left: sidebar toggle + Executive Dashboard title + dark emerald-gold institution pill */}
-      <div className="relative flex items-center gap-3 flex-1 min-w-0">
+      <div className="relative flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
         <button
           onClick={onToggleSidebar}
           title="Menu"
@@ -88,7 +88,7 @@ export default function AppHeader({
         </button>
 
         <div className="flex items-center gap-3 min-w-0 flex-wrap sm:flex-nowrap">
-          <h1 className="text-[19px] sm:text-[21px] leading-tight font-extrabold tracking-tight text-[#121c17] dark:text-foreground whitespace-nowrap truncate">
+          <h1 className="text-[16.5px] sm:text-[21px] leading-tight font-extrabold tracking-tight text-[#121c17] dark:text-foreground whitespace-nowrap truncate">
             {pageTitle}
           </h1>
           <span
@@ -128,7 +128,7 @@ export default function AppHeader({
           <Palette className="w-[18px] h-[18px] text-[#3c4a44] dark:text-primary" />
         </button>
         {themeOpen && (
-          <div ref={themePanelRef} className="absolute top-full right-0 mt-2">
+          <div ref={themePanelRef} className="absolute top-full right-0 mt-2 max-w-[calc(100vw-24px)]">
             <ThemePanel onClose={() => setThemeOpen(false)} />
           </div>
         )}

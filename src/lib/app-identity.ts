@@ -157,6 +157,26 @@ function parseSnapshotTs(name: string): number {
   return m ? Number(m[1]) : 0;
 }
 
+function preloadImageAsset(url: string | null | undefined, maxWaitMs = 1800): Promise<void> {
+  if (!url || typeof Image === 'undefined') return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, maxWaitMs);
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.onload = finish;
+    img.onerror = finish;
+    img.src = url;
+    if (img.complete) finish();
+  });
+}
+
 let remoteSyncPromise: Promise<AppIdentity> | null = null;
 let initialSyncDone = !isSupabaseConfigured;
 
@@ -166,8 +186,9 @@ export function isInitialIdentitySynced(): boolean {
 
 /**
  * Mengambil konfigurasi branding permanen terbaru dari Supabase Storage
- * (mendukung snapshot versi `branding/identity_<ts>.json` dan `branding/app-identity.json`)
- * sehingga perubahan Admin langsung diterapkan ke semua akun, desktop, dan mobile.
+ * secara paralel (`branding/identity_<ts>.json` dan `branding/app-identity.json`)
+ * serta melakukan preload gambar logo agar perangkat/akun baru langsung menampilkan
+ * logo terbaru tanpa kedipan logo default.
  */
 export async function syncAppIdentityFromRemote(force = false): Promise<AppIdentity> {
   const local = getAppIdentity();
@@ -179,31 +200,37 @@ export async function syncAppIdentityFromRemote(force = false): Promise<AppIdent
 
   remoteSyncPromise = (async () => {
     try {
-      const candidates: AppIdentity[] = [];
-
-      // 1. Cari file snapshot terbaru di folder branding/ (selalu aman meski RLS hanya INSERT+SELECT)
-      let latestSnapshotPath: string | null = null;
-      try {
-        const { data: listed } = await supabase.storage
-          .from(STORAGE_BUCKET)
-          .list(REMOTE_BRANDING_DIR, { limit: 100 });
-        if (Array.isArray(listed) && listed.length > 0) {
-          const snapshots = listed
-            .filter((f) => typeof f?.name === 'string' && f.name.startsWith(SNAPSHOT_PREFIX) && f.name.endsWith('.json'))
-            .sort((a, b) => parseSnapshotTs(b.name) - parseSnapshotTs(a.name));
-          if (snapshots.length > 0) {
-            latestSnapshotPath = `${REMOTE_BRANDING_DIR}/${snapshots[0].name}`;
+      // Jalankan pembacaan daftar snapshot & app-identity.json secara PARALEL agar cold-start mobile jauh lebih cepat
+      const listSnapshotPromise = (async (): Promise<AppIdentity | null> => {
+        try {
+          const { data: listed } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .list(REMOTE_BRANDING_DIR, { limit: 100 });
+          if (Array.isArray(listed) && listed.length > 0) {
+            const snapshots = listed
+              .filter(
+                (f) =>
+                  typeof f?.name === 'string' &&
+                  f.name.startsWith(SNAPSHOT_PREFIX) &&
+                  f.name.endsWith('.json')
+              )
+              .sort((a, b) => parseSnapshotTs(b.name) - parseSnapshotTs(a.name));
+            if (snapshots.length > 0) {
+              return fetchJsonByStoragePath(`${REMOTE_BRANDING_DIR}/${snapshots[0].name}`);
+            }
           }
+        } catch {
+          // Fallback ke app-identity.json
         }
-      } catch {
-        // Fallback ke app-identity.json
-      }
+        return null;
+      })();
 
       const [snapshotCfg, legacyCfg] = await Promise.all([
-        latestSnapshotPath ? fetchJsonByStoragePath(latestSnapshotPath) : Promise.resolve(null),
+        listSnapshotPromise,
         fetchJsonByStoragePath(REMOTE_CONFIG_PATH),
       ]);
 
+      const candidates: AppIdentity[] = [];
       if (snapshotCfg) candidates.push(snapshotCfg);
       if (legacyCfg) candidates.push(legacyCfg);
 
@@ -223,6 +250,10 @@ export async function syncAppIdentityFromRemote(force = false): Promise<AppIdent
       const remoteTs = bestRemote.updatedAt ? Date.parse(bestRemote.updatedAt) : 0;
 
       if (!hasLocalIdentityCache() || remoteTs >= localTs || !local.updatedAt) {
+        // Preload gambar logo baru sebelum membuka layar awal agar tidak pernah berkedip ke logo default
+        if (bestRemote.logoUrl && !hasLocalIdentityCache()) {
+          await preloadImageAsset(bestRemote.logoUrl);
+        }
         writeLocalIdentity(bestRemote);
         return bestRemote;
       }

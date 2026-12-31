@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -23,8 +23,9 @@ interface AuthPageProps {
   onQuickOperatorSignIn?: () => Promise<AuthError | null>;
 }
 
-// Batas waktu tunggu proses login — agar tidak pernah menggantung tanpa umpan balik.
-const LOGIN_TIMEOUT_MS = 10000;
+// Batas waktu tunggu proses login (25 detik agar jaringan mobile atau jeda dialog
+// "Simpan kata sandi?" browser tidak memicu pesan timeout palsu).
+const LOGIN_TIMEOUT_MS = 25000;
 const LOGIN_TIMEOUT = '__LOGIN_TIMEOUT__';
 
 /**
@@ -139,8 +140,16 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
   const [error, setError] = useState('');
   const [shakeCount, setShakeCount] = useState(0);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const mountedRef = useRef(true);
 
   const isLoading = loadingMode !== 'none';
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Pesan auto-logout 15 menit tidak aktif — tampilkan sekali di halaman login.
   useEffect(() => {
@@ -148,12 +157,14 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
   }, []);
 
   const triggerError = (msg: string) => {
+    if (!mountedRef.current) return;
     setError(msg);
     setShakeCount((c) => c + 1);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!username.trim() || !password) {
       triggerError('Username dan kata sandi wajib diisi.');
       return;
@@ -172,8 +183,11 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
         }),
       ]);
 
+      // Jika komponen sudah unmount karena login berhasil (mis. saat pengguna menutup dialog Save Password), hentikan.
+      if (!mountedRef.current) return;
+
       if (raced === LOGIN_TIMEOUT) {
-        triggerError('Server sedang sibuk, silakan coba lagi');
+        triggerError('Koneksi ke server terlalu lambat. Periksa internet Anda dan coba lagi.');
         return;
       }
 
@@ -191,11 +205,12 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
       }
     } finally {
       if (timeoutTimer) clearTimeout(timeoutTimer);
-      setLoadingMode('none');
+      if (mountedRef.current) setLoadingMode('none');
     }
   };
 
   const handleQuickOperatorLogin = async () => {
+    if (isLoading) return;
     setError('');
     setSessionExpired(false);
     setLoadingMode('quick');
@@ -213,8 +228,10 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
         }),
       ]);
 
+      if (!mountedRef.current) return;
+
       if (raced === LOGIN_TIMEOUT) {
-        triggerError('Server sedang sibuk, silakan coba lagi');
+        triggerError('Koneksi ke server terlalu lambat. Periksa internet Anda dan coba lagi.');
         return;
       }
 
@@ -223,71 +240,71 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
       }
     } finally {
       if (timeoutTimer) clearTimeout(timeoutTimer);
-      setLoadingMode('none');
+      if (mountedRef.current) setLoadingMode('none');
     }
   };
 
   return (
-    <div className="login-bg relative overflow-hidden min-h-screen w-full flex items-center justify-center p-4 sm:p-6 lg:p-8">
+    <div className="login-bg relative overflow-x-hidden min-h-[100dvh] w-full flex items-center justify-center p-3 sm:p-6 lg:p-8">
       {/* Latar Belakang Geometris Arsitektural */}
       <LoginBlueprintBackdrop />
 
-      {/* Kartu Utama Split-Screen Modern — proporsional di zoom 90% maupun 100% */}
-      <main className="relative z-10 w-full max-w-[820px] mx-auto animate-fade-in">
-        <div className="rounded-2xl overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border border-slate-200/70 dark:border-emerald-950/60 grid grid-cols-1 lg:grid-cols-[1.16fr_0.94fr] min-h-[450px]">
+      {/* Kartu Utama Split-Screen Modern — responsif di mobile & proporsional di desktop (90% / 100%) */}
+      <main className="relative z-10 w-full max-w-[440px] sm:max-w-[680px] lg:max-w-[820px] mx-auto animate-fade-in">
+        <div className="rounded-2xl overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border border-slate-200/70 dark:border-emerald-950/60 grid grid-cols-1 lg:grid-cols-[1.16fr_0.94fr] lg:min-h-[450px]">
           {/* ── PANEL KIRI: Identitas Instansi ATR/BPN + Animasi Gerbang Brankas Arsip ── */}
-          <section className="login-hero-atr relative overflow-hidden pl-7 sm:pl-8 pr-5 sm:pr-2 pt-6 sm:pt-7 pb-5 flex flex-col justify-between min-h-[290px] lg:min-h-[450px]">
+          <section className="login-hero-atr relative overflow-hidden px-4 sm:pl-8 sm:pr-2 pt-4 sm:pt-7 pb-3.5 sm:pb-5 flex flex-col justify-between min-h-0 lg:min-h-[450px]">
             {/* Konten Tengah: Kolom Logo & Teks Vertikal (kiri) + Brankas Arsip (kanan) */}
-            <div className="relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-between gap-5 sm:gap-0 my-auto py-1">
+            <div className="relative z-10 flex-1 flex flex-row items-center justify-between gap-2 sm:gap-0 my-auto py-0.5 sm:py-1">
               {/* Identitas Instansi Vertikal (tanpa teks SIDATA besar) */}
-              <div className="flex flex-col items-center sm:items-start text-center sm:text-left w-full max-w-[240px] sm:max-w-[224px] shrink-0">
-                <div className="w-[82px] h-[82px] sm:w-[88px] sm:h-[88px] flex items-center justify-center sm:justify-start drop-shadow-[0_12px_24px_rgba(0,0,0,0.34)]">
+              <div className="flex flex-col items-start text-left flex-1 min-w-0 sm:flex-none sm:w-full sm:max-w-[224px] shrink-0">
+                <div className="w-[54px] h-[54px] sm:w-[88px] sm:h-[88px] flex items-center justify-start drop-shadow-[0_12px_24px_rgba(0,0,0,0.34)]">
                   <img
                     src={logoSrc}
                     alt={`Logo ${identity.institutionFull}`}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain object-center sm:object-left"
+                    className="w-full h-full object-contain object-left"
                   />
                 </div>
 
-                <p className="text-[14.5px] sm:text-[15.5px] font-bold text-white leading-[1.35] tracking-[-0.01em] mt-3.5">
+                <p className="text-[12.5px] sm:text-[15.5px] font-bold text-white leading-[1.32] sm:leading-[1.35] tracking-[-0.01em] mt-2.5 sm:mt-3.5">
                   {renderFormattedSubtitle(identity.appSubtitle)}
                 </p>
 
                 {/* Garis pemisah horizontal tipis bernuansa emas */}
                 <span
                   aria-hidden="true"
-                  className="block w-full max-w-[205px] h-[1px] my-3 bg-gradient-to-r from-[#d6b85c]/65 via-[#d6b85c]/45 to-transparent"
+                  className="block w-full max-w-[160px] sm:max-w-[205px] h-[1px] my-2 sm:my-3 bg-gradient-to-r from-[#d6b85c]/65 via-[#d6b85c]/45 to-transparent"
                 />
 
-                <p className="text-[10px] sm:text-[10.5px] font-medium tracking-[0.095em] text-[#e4d5a1]/90 uppercase leading-[1.55]">
+                <p className="text-[9px] sm:text-[10.5px] font-medium tracking-[0.085em] sm:tracking-[0.095em] text-[#e4d5a1]/90 uppercase leading-[1.45] sm:leading-[1.55]">
                   {renderFormattedInstitution(identity.institutionShort)}
                 </p>
               </div>
 
               {/* Ilustrasi Hidup Gerbang Brankas Arsip (SVG & CSS Keyframes Murni) */}
-              <div className="w-full max-w-[200px] sm:max-w-[214px] lg:max-w-[218px] sm:-ml-4 sm:-mr-3 sm:-mt-2 flex items-center justify-center shrink-0">
+              <div className="w-[116px] sm:w-full sm:max-w-[214px] lg:max-w-[218px] -mr-2 sm:-ml-4 sm:-mr-3 sm:-mt-2 flex items-center justify-center shrink-0">
                 <ArchiveVaultAnimation />
               </div>
             </div>
 
             {/* Footer Kiri Bawah */}
-            <div className="relative z-10 pt-3 text-center sm:text-left">
-              <p className="text-[11px] font-medium text-white/75 tracking-[0.01em]">
+            <div className="relative z-10 pt-2.5 sm:pt-3 text-left">
+              <p className="text-[10px] sm:text-[11px] font-medium text-white/75 tracking-[0.01em]">
                 {identity.institutionFull}
               </p>
             </div>
           </section>
 
           {/* ── PANEL KANAN: Formulir Login Bersih ── */}
-          <section className="bg-white dark:bg-slate-950 px-6 sm:px-8 lg:px-9 py-7 sm:py-8 flex flex-col justify-between">
-            <div className="my-auto w-full max-w-[305px] mx-auto">
+          <section className="bg-white dark:bg-slate-950 px-5 sm:px-8 lg:px-9 py-6 sm:py-8 flex flex-col justify-between">
+            <div className="my-auto w-full max-w-[330px] sm:max-w-[305px] mx-auto">
               {/* Header Form */}
-              <div className="text-center mb-6">
-                <h2 className="text-[23px] sm:text-[25px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+              <div className="text-center mb-5 sm:mb-6">
+                <h2 className="text-[21px] sm:text-[25px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
                   {identity.loginTitle}
                 </h2>
-                <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
+                <p className="text-[12px] sm:text-[12.5px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
                   {identity.institutionFull}
                 </p>
               </div>
@@ -326,11 +343,14 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
                       type="text"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      className="login-field w-full h-10 pl-9 pr-3.5 rounded-xl text-[13.5px]"
+                      className="login-field w-full h-11 sm:h-10 pl-9 pr-3.5 rounded-xl text-[16px] sm:text-[13.5px]"
                       placeholder="Masukkan username"
                       required
                       disabled={isLoading}
                       autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       aria-label="Username"
                     />
                   </div>
@@ -353,7 +373,7 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
                       type={showPass ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="login-field w-full h-10 pl-9 pr-10 rounded-xl text-[13.5px]"
+                      className="login-field w-full h-11 sm:h-10 pl-9 pr-11 rounded-xl text-[16px] sm:text-[13.5px]"
                       placeholder="Masukkan kata sandi"
                       required
                       minLength={6}
@@ -366,7 +386,7 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
                       onClick={() => setShowPass(!showPass)}
                       disabled={isLoading}
                       aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#0b4a2f] dark:hover:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b4a2f]/40 rounded-md"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-[#0b4a2f] dark:hover:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b4a2f]/40 rounded-md"
                     >
                       {showPass ? (
                         <EyeOff className="w-4 h-4" />
@@ -389,11 +409,11 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
                 )}
 
                 {/* Tombol Utama & Sekunder */}
-                <div className="pt-1.5 space-y-2">
+                <div className="pt-1.5 space-y-2.5 sm:space-y-2">
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="login-btn-primary w-full h-10 rounded-xl text-[13px] font-bold uppercase tracking-[0.08em] disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
+                    className="login-btn-primary w-full h-11 sm:h-10 rounded-xl text-[13px] font-bold uppercase tracking-[0.08em] disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
                   >
                     {loadingMode === 'manual' ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -408,7 +428,7 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
                       type="button"
                       onClick={handleQuickOperatorLogin}
                       disabled={isLoading}
-                      className="login-btn-outline w-full h-10 rounded-xl text-[13px] font-semibold disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
+                      className="login-btn-outline w-full h-11 sm:h-10 rounded-xl text-[13px] font-semibold disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
                     >
                       {loadingMode === 'quick' ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
