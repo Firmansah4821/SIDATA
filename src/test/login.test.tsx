@@ -79,20 +79,22 @@ describe('AuthPage — 2-tahap Brankas Digital, split-screen, validasi & pesan',
     fireEvent.change(container.querySelector('#login-password')!, { target: { value: 'rahasia123' } });
   };
 
-  it('Tahap 1 menampilkan splash panel hijau penuh dengan tombol Akses Sistem Arsip, judul dinamis & form kanan tersembunyi, lalu Tahap 2 membuka split-screen tepat pada 1.2s dan masuk loop 6s pada 1.5s', () => {
+  it('Tahap 1 menampilkan splash ringkas 450px dengan tombol Akses Sistem Arsip & teks 1 baris, lalu Tahap 2 memekar halus ke 940px pada 0.95s dengan sub-judul Kantor Pertanahan Kab. Bima dan masuk loop 7s pada 1.65s', () => {
     vi.useFakeTimers();
     try {
       const { container } = render(<AuthPage onSignIn={vi.fn()} />);
 
-      // Tahap 1 (Initial Splash Screen)
+      // Tahap 1 (Compact Splash Screen: w-full max-w-[450px] agar interpolasi max-width 450px->940px mulus)
       expect(container.querySelector('#login-role')).toBeNull();
       expect(screen.getByRole('heading', { name: 'SIDATA' })).toBeInTheDocument();
       expect(screen.getByText('Sistem Informasi Data Pertanahan')).toBeInTheDocument();
-      expect(screen.getByText('KANTOR PERTANAHAN')).toBeInTheDocument();
-      expect(screen.getByText('KABUPATEN BIMA')).toBeInTheDocument();
+      expect(screen.getByText('KANTOR PERTANAHAN KABUPATEN BIMA')).toBeInTheDocument();
 
+      const cardContainer = screen.getByTestId('login-card-container');
       const vaultPanel = screen.getByTestId('login-vault-panel');
       const formWrapper = screen.getByTestId('login-form-panel-wrapper');
+      expect(cardContainer.className).toContain('w-full');
+      expect(cardContainer.className).toContain('max-w-[450px]');
       expect(vaultPanel.className).toContain('md:w-full');
       expect(formWrapper.className).toContain('opacity-0');
       expect(formWrapper.className).toContain('pointer-events-none');
@@ -101,31 +103,33 @@ describe('AuthPage — 2-tahap Brankas Digital, split-screen, validasi & pesan',
       const accessBtn = screen.getByRole('button', { name: /Akses Sistem Arsip/i });
       expect(accessBtn).toBeInTheDocument();
 
-      // Klik tombol Akses Sistem Arsip -> masuk fase opening (1.5s)
+      // Klik tombol Akses Sistem Arsip -> masuk fase opening
       fireEvent.click(accessBtn);
       expect(container.querySelector('[data-vault-stage="opening"]')).not.toBeNull();
 
-      // Sebelum 1.2s form masih tersembunyi
+      // Sebelum 0.95s form masih tersembunyi
       act(() => {
-        vi.advanceTimersByTime(1100);
+        vi.advanceTimersByTime(850);
       });
       expect(formWrapper.className).toContain('opacity-0');
 
-      // Detik ke-1.2: panel hijau menyusut ke 50% desktop / header ringkas mobile & form login tampil
+      // Detik ke-0.95: kontainer mulai memekar halus ke 940px (2 kolom) & form login tampil
       act(() => {
         vi.advanceTimersByTime(100);
       });
+      expect(cardContainer.className).toContain('md:max-w-[940px]');
       expect(vaultPanel.className).toContain('md:w-1/2');
-      expect(vaultPanel.className).toContain('px-5 py-7');
+      expect(vaultPanel.className).toContain('px-5 py-6');
       expect(formWrapper.className).toContain('opacity-100');
       expect(formWrapper.className).toContain('pointer-events-auto');
       expect(formWrapper).toHaveAttribute('aria-hidden', 'false');
       expect(screen.getByText('Selamat Datang')).toBeInTheDocument();
+      expect(screen.getByText('Kantor Pertanahan Kab. Bima')).toBeInTheDocument();
       expect(screen.getByText('Masuk Cepat (Operator)')).toBeInTheDocument();
 
-      // Detik ke-1.5: masuk siklus idle buka-tutup 6 detik
+      // Detik ke-1.65: masuk siklus buka-tutup 7 detik
       act(() => {
-        vi.advanceTimersByTime(300);
+        vi.advanceTimersByTime(700);
       });
       expect(container.querySelector('[data-vault-stage="revealed"]')).not.toBeNull();
     } finally {

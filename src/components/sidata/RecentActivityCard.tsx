@@ -254,18 +254,150 @@ async function loadFallbackFromRecords(limit: number): Promise<{
   return { rows: mapped, totalCount: count ?? mapped.length };
 }
 
+// Cache ringan di memori modul agar Log Aktivitas Terbaru di Dashboard tampil instan
+// tanpa mengulang probe kolom atau menarik ulang seluruh tabel profil setiap pindah halaman.
+const RECENT_CACHE_TTL_MS = 30_000;
+const PROFILES_CACHE_TTL_MS = 5 * 60_000;
+
+let cachedLogSchema: LogSchema | null = null;
+let cachedProfiles: { map: Record<string, string>; fetchedAt: number } | null = null;
+let cachedRecentSnapshot: {
+  key: string;
+  rows: ActivityDisplayRow[];
+  totalCount: number;
+  fetchedAt: number;
+} | null = null;
+
+function detectSchemaFromRow(row: Record<string, unknown>): LogSchema {
+  const cols = Object.keys(row);
+  return {
+    id: pick(cols, ['id']),
+    time: pick(cols, ['created_at', 'waktu', 'timestamp', 'tanggal']) || cols[0],
+    user: pick(cols, ['user_id', 'pengguna_id']),
+    name: pick(cols, ['nama_user', 'user_name', 'nama_pengguna', 'full_name']),
+    role: pick(cols, ['role', 'peran', 'jabatan']),
+    action: pick(cols, ['aksi', 'action', 'aktivitas']),
+    table: pick(cols, ['tabel', 'table', 'target_table', 'modul']),
+    detail: pick(cols, ['detail', 'details', 'keterangan', 'deskripsi']),
+  };
+}
+
+async function getProfilesMapCached(): Promise<Record<string, string>> {
+  if (cachedProfiles && Date.now() - cachedProfiles.fetchedAt < PROFILES_CACHE_TTL_MS) {
+    return cachedProfiles.map;
+  }
+  const { data } = await supabase.from('profiles').select('user_id, full_name, username');
+  const map: Record<string, string> = {};
+  (data || []).forEach((p) => {
+    if (p?.user_id) {
+      map[p.user_id] = p.full_name || p.username || p.user_id;
+    }
+  });
+  cachedProfiles = { map, fetchedAt: Date.now() };
+  return map;
+}
+
+function buildDisplayRows(
+  rawRows: Record<string, unknown>[],
+  schema: LogSchema,
+  profileMap: Record<string, string>,
+  summaryMap: Record<string, string>
+): ActivityDisplayRow[] {
+  return rawRows.map((row, idx) => {
+    const rawAction = schema.action ? row[schema.action] : null;
+    const rawRole = schema.role ? row[schema.role] : null;
+    const rawTime = row[schema.time];
+    const parsed = schema.detail ? parseDetail(row[schema.detail]) : parseDetail(null);
+    const actionLbl = actionLabelOf(rawAction);
+    const tblLbl = tableLabelOf(schema.table ? row[schema.table] : null, parsed.recordType);
+
+    let userName = '—';
+    if (schema.name && row[schema.name]) {
+      userName = String(row[schema.name]);
+    } else if (schema.user && row[schema.user]) {
+      const uid = String(row[schema.user]);
+      userName = profileMap[uid] || uid;
+    }
+
+    const summary = parsed.recordId ? summaryMap[parsed.recordId] : '';
+    const changes = extractChanges(parsed.obj);
+    let detail = '—';
+    if (changes.length > 0) {
+      const parts = changes
+        .slice(0, 2)
+        .map(
+          (c) =>
+            `${fieldLabelOf(parsed.recordType, c.field)}: ${fmtVal(c.before)} → ${fmtVal(c.after)}`
+        );
+      const more = changes.length > 2 ? ` (+${changes.length - 2} lain)` : '';
+      detail = `Ubah ${tblLbl}: ${parts.join('; ')}${more}`;
+    } else if (actionLbl === 'Tambah') {
+      detail = summary
+        ? `Tambah ${tblLbl}: ${summary}`
+        : parsed.text
+          ? `Tambah ${tblLbl}: ${parsed.text}`
+          : `Tambah ${tblLbl}`;
+    } else if (actionLbl === 'Ubah') {
+      detail = summary
+        ? `Ubah ${tblLbl}: ${summary}`
+        : parsed.text
+          ? `Ubah ${tblLbl}: ${parsed.text}`
+          : `Ubah ${tblLbl}`;
+    } else if (actionLbl === 'Hapus') {
+      detail = summary ? `Hapus ${tblLbl}: ${summary}` : `Hapus ${tblLbl}: data sudah dihapus`;
+    } else if (parsed.text) {
+      detail = `${actionLbl}: ${parsed.text}`;
+    } else if (parsed.obj) {
+      detail = `${actionLbl} ${tblLbl}`;
+    }
+
+    const rawId = schema.id && row[schema.id] ? String(row[schema.id]) : null;
+    return {
+      key: rawId || `act-${idx}`,
+      rawId,
+      timeText: formatWaktu(rawTime),
+      userName,
+      role: rawRole ? String(rawRole) : '—',
+      actionLabel: actionLbl,
+      actionRaw: rawAction,
+      tableLabel: tblLbl,
+      detail,
+      source: 'log_aktivitas',
+    };
+  });
+}
+
 export default function RecentActivityCard({
   isAdmin = false,
   onViewAll,
   refreshKey = 0,
   limit = 5,
 }: RecentActivityCardProps) {
-  const [rows, setRows] = useState<ActivityDisplayRow[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `${isAdmin ? 'admin' : 'user'}:${limit}`;
+  const initialCache =
+    cachedRecentSnapshot &&
+    cachedRecentSnapshot.key === cacheKey &&
+    Date.now() - cachedRecentSnapshot.fetchedAt < RECENT_CACHE_TTL_MS
+      ? cachedRecentSnapshot
+      : null;
+
+  const [rows, setRows] = useState<ActivityDisplayRow[]>(() => initialCache?.rows ?? []);
+  const [totalCount, setTotalCount] = useState(() => initialCache?.totalCount ?? 0);
+  const [loading, setLoading] = useState(() => !initialCache);
   const [selected, setSelected] = useState<ActivityDisplayRow | null>(null);
+  // Gunakan state ref permanen agar tidak ter-reset setiap render
+  const [seqBox] = useState(() => ({ seq: 0, mounted: true }));
+
+  useEffect(() => {
+    seqBox.mounted = true;
+    return () => {
+      seqBox.mounted = false;
+    };
+  }, [seqBox]);
 
   const loadRecent = useCallback(async () => {
+    const seq = ++seqBox.seq;
+
     if (!isSupabaseConfigured) {
       setRows([]);
       setTotalCount(0);
@@ -273,7 +405,12 @@ export default function RecentActivityCard({
       return;
     }
 
-    setLoading(true);
+    const hasWarmData =
+      cachedRecentSnapshot && cachedRecentSnapshot.key === cacheKey && cachedRecentSnapshot.rows.length > 0;
+    if (!hasWarmData) {
+      setLoading(true);
+    }
+
     try {
       const client = supabase as unknown as {
         from: (table: string) => {
@@ -300,13 +437,49 @@ export default function RecentActivityCard({
         };
       };
 
-      const probe = await client.from('log_aktivitas').select('*', { count: 'exact' }).limit(1);
-      if (probe.error || !probe.data || probe.data.length === 0) {
-        // Jika Operator belum diizinkan RLS membaca log_aktivitas, tampilkan aktivitas terbaru dari sidata_records
+      // Jalur cepat 1 round-trip: langsung ambil N baris terbaru memakai kolom waktu terdeteksi/default ('created_at')
+      const timeCol = cachedLogSchema?.time || 'created_at';
+      let latestRes = await client
+        .from('log_aktivitas')
+        .select('*', { count: 'exact' })
+        .order(timeCol, { ascending: false })
+        .limit(limit);
+
+      // Jika kolom waktu ternyata bukan 'created_at', lakukan 1x fallback probe skema
+      if (latestRes.error) {
+        const probe = await client.from('log_aktivitas').select('*', { count: 'exact' }).limit(1);
+        if (probe.error || !probe.data || probe.data.length === 0) {
+          if (!seqBox.mounted || seq !== seqBox.seq) return;
+          if (!isAdmin) {
+            const fallback = await loadFallbackFromRecords(limit);
+            if (!seqBox.mounted || seq !== seqBox.seq) return;
+            setRows(fallback.rows);
+            setTotalCount(fallback.totalCount);
+            cachedRecentSnapshot = { key: cacheKey, rows: fallback.rows, totalCount: fallback.totalCount, fetchedAt: Date.now() };
+            return;
+          }
+          setRows([]);
+          setTotalCount(0);
+          return;
+        }
+        cachedLogSchema = detectSchemaFromRow(probe.data[0]);
+        latestRes = await client
+          .from('log_aktivitas')
+          .select('*', { count: 'exact' })
+          .order(cachedLogSchema.time, { ascending: false })
+          .limit(limit);
+      }
+
+      if (!seqBox.mounted || seq !== seqBox.seq) return;
+
+      const rawRows = latestRes.data || [];
+      if (rawRows.length === 0) {
         if (!isAdmin) {
           const fallback = await loadFallbackFromRecords(limit);
+          if (!seqBox.mounted || seq !== seqBox.seq) return;
           setRows(fallback.rows);
           setTotalCount(fallback.totalCount);
+          cachedRecentSnapshot = { key: cacheKey, rows: fallback.rows, totalCount: fallback.totalCount, fetchedAt: Date.now() };
           return;
         }
         setRows([]);
@@ -314,38 +487,26 @@ export default function RecentActivityCard({
         return;
       }
 
-      const cols = Object.keys(probe.data[0]);
-      const schema: LogSchema = {
-        id: pick(cols, ['id']),
-        time: pick(cols, ['created_at', 'waktu', 'timestamp', 'tanggal']) || cols[0],
-        user: pick(cols, ['user_id', 'pengguna_id']),
-        name: pick(cols, ['nama_user', 'user_name', 'nama_pengguna', 'full_name']),
-        role: pick(cols, ['role', 'peran', 'jabatan']),
-        action: pick(cols, ['aksi', 'action', 'aktivitas']),
-        table: pick(cols, ['tabel', 'table', 'target_table', 'modul']),
-        detail: pick(cols, ['detail', 'details', 'keterangan', 'deskripsi']),
-      };
+      const schema = cachedLogSchema ?? detectSchemaFromRow(rawRows[0]);
+      cachedLogSchema = schema;
+      const exactTotal = latestRes.count ?? rawRows.length;
 
-      const [latestRes, profRes] = await Promise.all([
-        client
-          .from('log_aktivitas')
-          .select('*', { count: 'exact' })
-          .order(schema.time, { ascending: false })
-          .limit(limit),
-        supabase.from('profiles').select('user_id, full_name, username'),
-      ]);
+      // Hanya tarik tabel profiles bila ada baris yang tidak memiliki kolom nama langsung
+      const needsProfiles = rawRows.some(
+        (r) => !(schema.name && r[schema.name]) && Boolean(schema.user && r[schema.user])
+      );
+      const profileMap = needsProfiles ? await getProfilesMapCached() : (cachedProfiles?.map ?? {});
+      if (!seqBox.mounted || seq !== seqBox.seq) return;
 
-      const rawRows = latestRes.data || [];
-      const exactTotal = latestRes.count ?? probe.count ?? rawRows.length;
-      const profileMap: Record<string, string> = {};
-      (profRes.data || []).forEach((p) => {
-        if (p?.user_id) {
-          profileMap[p.user_id] = p.full_name || p.username || p.user_id;
-        }
-      });
+      // Tampilkan tabel SEGERA (tanpa menunggu query ringkasan sidata_records)
+      const initialRows = buildDisplayRows(rawRows, schema, profileMap, {});
+      setRows(initialRows);
+      setTotalCount(exactTotal);
+      setLoading(false);
+      cachedRecentSnapshot = { key: cacheKey, rows: initialRows, totalCount: exactTotal, fetchedAt: Date.now() };
 
-      const summaryMap: Record<string, string> = {};
-      if (schema.detail && rawRows.length > 0) {
+      // Perkaya kolom DETAIL di latar belakang secara non-blocking
+      if (schema.detail) {
         const ids = Array.from(
           new Set(
             rawRows
@@ -354,99 +515,42 @@ export default function RecentActivityCard({
           )
         ).slice(0, 20);
         if (ids.length > 0) {
-          const { data: recData } = await supabase
+          void supabase
             .from('sidata_records')
             .select('id, type, data')
-            .in('id', ids);
-          (recData || []).forEach((r) => {
-            try {
-              const raw = r.data;
-              const d = (
-                raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
-              ) as Record<string, unknown>;
-              const full = {
-                ...d,
-                id: r.id,
-                type: r.type || (typeof d.type === 'string' ? d.type : ''),
-              } as unknown as SidataRecord;
-              const s = getSummary(full);
-              summaryMap[r.id] = /^[-|\s]*$/.test(s) ? '' : s;
-            } catch {
-              // ignore summary parse errors
-            }
-          });
+            .in('id', ids)
+            .then(({ data: recData }) => {
+              if (!seqBox.mounted || seq !== seqBox.seq || !recData || recData.length === 0) return;
+              const summaryMap: Record<string, string> = {};
+              recData.forEach((r) => {
+                try {
+                  const raw = r.data;
+                  const d = (
+                    raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+                  ) as Record<string, unknown>;
+                  const full = {
+                    ...d,
+                    id: r.id,
+                    type: r.type || (typeof d.type === 'string' ? d.type : ''),
+                  } as unknown as SidataRecord;
+                  const s = getSummary(full);
+                  summaryMap[r.id] = /^[-|\s]*$/.test(s) ? '' : s;
+                } catch {
+                  // ignore summary parse errors
+                }
+              });
+              const enriched = buildDisplayRows(rawRows, schema, profileMap, summaryMap);
+              setRows(enriched);
+              cachedRecentSnapshot = { key: cacheKey, rows: enriched, totalCount: exactTotal, fetchedAt: Date.now() };
+            });
         }
       }
-
-      const mapped: ActivityDisplayRow[] = rawRows.map((row, idx) => {
-        const rawAction = schema.action ? row[schema.action] : null;
-        const rawRole = schema.role ? row[schema.role] : null;
-        const rawTime = row[schema.time];
-        const parsed = schema.detail ? parseDetail(row[schema.detail]) : parseDetail(null);
-        const actionLbl = actionLabelOf(rawAction);
-        const tblLbl = tableLabelOf(schema.table ? row[schema.table] : null, parsed.recordType);
-
-        let userName = '—';
-        if (schema.name && row[schema.name]) {
-          userName = String(row[schema.name]);
-        } else if (schema.user && row[schema.user]) {
-          const uid = String(row[schema.user]);
-          userName = profileMap[uid] || uid;
-        }
-
-        const summary = parsed.recordId ? summaryMap[parsed.recordId] : '';
-        const changes = extractChanges(parsed.obj);
-        let detail = '—';
-        if (changes.length > 0) {
-          const parts = changes
-            .slice(0, 2)
-            .map(
-              (c) =>
-                `${fieldLabelOf(parsed.recordType, c.field)}: ${fmtVal(c.before)} → ${fmtVal(c.after)}`
-            );
-          const more = changes.length > 2 ? ` (+${changes.length - 2} lain)` : '';
-          detail = `Ubah ${tblLbl}: ${parts.join('; ')}${more}`;
-        } else if (actionLbl === 'Tambah') {
-          detail = summary
-            ? `Tambah ${tblLbl}: ${summary}`
-            : parsed.text
-              ? `Tambah ${tblLbl}: ${parsed.text}`
-              : `Tambah ${tblLbl}`;
-        } else if (actionLbl === 'Ubah') {
-          detail = summary
-            ? `Ubah ${tblLbl}: ${summary}`
-            : parsed.text
-              ? `Ubah ${tblLbl}: ${parsed.text}`
-              : `Ubah ${tblLbl}`;
-        } else if (actionLbl === 'Hapus') {
-          detail = summary ? `Hapus ${tblLbl}: ${summary}` : `Hapus ${tblLbl}: data sudah dihapus`;
-        } else if (parsed.text) {
-          detail = `${actionLbl}: ${parsed.text}`;
-        } else if (parsed.obj) {
-          detail = `${actionLbl} ${tblLbl}`;
-        }
-
-        const rawId = schema.id && row[schema.id] ? String(row[schema.id]) : null;
-        return {
-          key: rawId || `act-${idx}`,
-          rawId,
-          timeText: formatWaktu(rawTime),
-          userName,
-          role: rawRole ? String(rawRole) : '—',
-          actionLabel: actionLbl,
-          actionRaw: rawAction,
-          tableLabel: tblLbl,
-          detail,
-          source: 'log_aktivitas',
-        };
-      });
-
-      setRows(mapped);
-      setTotalCount(exactTotal);
     } catch {
+      if (!seqBox.mounted || seq !== seqBox.seq) return;
       if (!isAdmin) {
         try {
           const fallback = await loadFallbackFromRecords(limit);
+          if (!seqBox.mounted || seq !== seqBox.seq) return;
           setRows(fallback.rows);
           setTotalCount(fallback.totalCount);
           return;
@@ -457,9 +561,11 @@ export default function RecentActivityCard({
       setRows([]);
       setTotalCount(0);
     } finally {
-      setLoading(false);
+      if (seqBox.mounted && seq === seqBox.seq) {
+        setLoading(false);
+      }
     }
-  }, [isAdmin, limit]);
+  }, [cacheKey, isAdmin, limit, seqBox]);
 
   useEffect(() => {
     void loadRecent();

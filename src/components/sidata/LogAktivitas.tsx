@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import {
   History,
@@ -223,6 +223,7 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
   const [tabelOptions, setTabelOptions] = useState<string[]>([]);
   const [penggunaOptions, setPenggunaOptions] = useState<{ value: string; label: string }[]>([]);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [recordSummaries, setRecordSummaries] = useState<Record<string, string>>({});
@@ -233,6 +234,23 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
   const [deleting, setDeleting] = useState(false);
   const [rlsHelpOpen, setRlsHelpOpen] = useState(false);
   const [copiedRls, setCopiedRls] = useState(false);
+
+  const fetchSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const skipNextFetchRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Debounce input pencarian (280ms) agar mengetik cepat tidak menembak banyak query DB serentak
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(filters.search), 280);
+    return () => clearTimeout(t);
+  }, [filters.search]);
 
   /** Fallback baca-saja dari sidata_records bila Operator belum dibukakan RLS SELECT pada log_aktivitas. */
   const loadFallbackPage = useCallback(async (pageIndex: number) => {
@@ -280,18 +298,87 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
     setTotal(count ?? mapped.length);
   }, []);
 
-  /** Probe skema + muat opsi filter + peta nama profil (sekali di awal / refresh). */
+  /** Perkaya ringkasan record di latar belakang tanpa memblokir tampilan tabel. */
+  const enrichSummariesAsync = useCallback(
+    (pageRows: Record<string, unknown>[], detailCol: string | null, seq: number) => {
+      if (!detailCol || pageRows.length === 0) {
+        setRecordSummaries({});
+        return;
+      }
+      const ids = Array.from(
+        new Set(
+          pageRows
+            .map(r => parseDetail(r[detailCol]).recordId)
+            .filter((v): v is string => Boolean(v))
+        )
+      ).slice(0, 30);
+      if (ids.length === 0) {
+        setRecordSummaries({});
+        return;
+      }
+      void supabase
+        .from('sidata_records')
+        .select('id, type, data')
+        .in('id', ids)
+        .then((rec) => {
+          if (!mountedRef.current || seq !== fetchSeqRef.current) return;
+          const map: Record<string, string> = {};
+          (rec.data || []).forEach(r => {
+            try {
+              const raw = r.data;
+              const d = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+              const full = {
+                ...d,
+                id: r.id,
+                type: r.type || (typeof d.type === 'string' ? d.type : ''),
+              } as unknown as SidataRecord;
+              const s = getSummary(full);
+              map[r.id] = /^[-|\s]*$/.test(s) ? '' : s;
+            } catch {
+              /* ringkasan tidak wajib */
+            }
+          });
+          setRecordSummaries(map);
+        });
+    },
+    []
+  );
+
+  /** Muat halaman pertama langsung dalam 1 round-trip + muat opsi filter di latar belakang. */
   const init = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setError('');
     setNotice('');
     setUsingFallbackRecords(false);
     try {
-      const probe: any = await (supabase.from(TABLE as any) as any)
+      // Langsung ambil 15 baris pertama terurut created_at DESC (menghemat round-trip probe)
+      let firstPage: any = await (supabase.from(TABLE as any) as any)
         .select('*', { count: 'exact' })
-        .limit(1);
-      if (probe.error) {
-        if (isTableMissing(probe.error)) {
+        .order('created_at', { ascending: false })
+        .range(0, PAGE_SIZE - 1);
+
+      // Fallback bila kolom waktu bukan created_at
+      if (firstPage.error && !isTableMissing(firstPage.error)) {
+        const probe: any = await (supabase.from(TABLE as any) as any)
+          .select('*', { count: 'exact' })
+          .limit(1);
+        if (!probe.error && probe.data && probe.data.length > 0) {
+          const fallbackCols = Object.keys(probe.data[0]);
+          const timeCol = pick(fallbackCols, ['created_at', 'waktu', 'timestamp', 'tanggal']) || fallbackCols[0];
+          firstPage = await (supabase.from(TABLE as any) as any)
+            .select('*', { count: 'exact' })
+            .order(timeCol, { ascending: false })
+            .range(0, PAGE_SIZE - 1);
+        } else {
+          firstPage = probe;
+        }
+      }
+
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
+
+      if (firstPage.error) {
+        if (isTableMissing(firstPage.error)) {
           if (!canDelete) {
             setUsingFallbackRecords(true);
             setSchema({
@@ -304,25 +391,27 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
               table: 'tabel',
               detail: 'detail',
             });
+            skipNextFetchRef.current = true;
             await loadFallbackPage(0);
             return;
           }
-          // Tabel public.log_aktivitas belum ada → layar setup SQL
           setSetupNeeded(true);
           setSchema(null);
           setRows([]);
           setTotal(0);
           return;
         }
-        const err: any = new Error(probe.error.message);
-        err.code = probe.error.code;
+        const err: any = new Error(firstPage.error.message);
+        err.code = firstPage.error.code;
         throw err;
       }
       setSetupNeeded(false);
 
-      const totalCount = probe.count || 0;
+      const totalCount = firstPage.count || 0;
+      const firstRows: Record<string, any>[] = firstPage.data || [];
       setTotal(totalCount);
-      if (!totalCount || !probe.data || !probe.data.length) {
+
+      if (!totalCount || firstRows.length === 0) {
         if (!canDelete) {
           setUsingFallbackRecords(true);
           setSchema({
@@ -338,6 +427,7 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
           setAksiOptions(['Tambah']);
           setTabelOptions([]);
           setPenggunaOptions([]);
+          skipNextFetchRef.current = true;
           await loadFallbackPage(0);
           return;
         }
@@ -349,7 +439,7 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
         return;
       }
 
-      const cols: string[] = Object.keys(probe.data[0]);
+      const cols: string[] = Object.keys(firstRows[0]);
       const s: Schema = {
         id: pick(cols, ['id']),
         time: pick(cols, ['created_at', 'waktu', 'timestamp', 'tanggal']) || cols[0],
@@ -360,51 +450,61 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
         table: pick(cols, ['tabel', 'table', 'target_table', 'modul']),
         detail: pick(cols, ['detail', 'details', 'keterangan', 'deskripsi']),
       };
+
+      // Tampilkan baris halaman 1 SEGERA agar pengguna tidak menunggu dropdown opsi filter selesai
+      skipNextFetchRef.current = true;
       setSchema(s);
+      setRows(firstRows);
+      setLoading(false);
+      enrichSummariesAsync(firstRows, s.detail, seq);
 
+      // Muat opsi dropdown filter & profil di latar belakang (300 baris terbaru sudah sangat memadai & cepat)
       const optCols = [s.name, s.action, s.table, s.user].filter(Boolean) as string[];
-      const [optRes, profRes] = await Promise.all([
-        (supabase.from(TABLE as any) as any)
-          .select(optCols.join(','))
-          .order(s.time, { ascending: false })
-          .limit(1000),
+      void Promise.all([
+        optCols.length > 0
+          ? (supabase.from(TABLE as any) as any)
+              .select(optCols.join(','))
+              .order(s.time, { ascending: false })
+              .limit(300)
+          : Promise.resolve({ data: [] }),
         supabase.from('profiles').select('user_id, full_name' as any),
-      ]);
+      ]).then(([optRes, profRes]) => {
+        if (!mountedRef.current || seq !== fetchSeqRef.current) return;
+        const optRows: any[] = (optRes && (optRes as any).data) || [];
+        const uniq = (col: string | null): string[] =>
+          col
+            ? Array.from(
+                new Set(
+                  optRows
+                    .map(r => r[col])
+                    .filter(v => v !== null && v !== undefined && v !== '')
+                    .map(String)
+                )
+              ).sort()
+            : [];
 
-      const optRows: any[] = (optRes && (optRes as any).data) || [];
-      const uniq = (col: string | null): string[] =>
-        col
-          ? Array.from(
-              new Set(
-                optRows
-                  .map(r => r[col])
-                  .filter(v => v !== null && v !== undefined && v !== '')
-                  .map(String)
-              )
-            ).sort()
-          : [];
-
-      const pmap: Record<string, string> = {};
-      (((profRes.data as any[]) || [])).forEach(p => {
-        if (p && p.user_id) pmap[p.user_id] = p.full_name || p.user_id;
+        const pmap: Record<string, string> = {};
+        (((profRes.data as any[]) || [])).forEach(p => {
+          if (p && p.user_id) pmap[p.user_id] = p.full_name || p.user_id;
+        });
+        setProfiles(pmap);
+        setAksiOptions(uniq(s.action));
+        setTabelOptions(uniq(s.table));
+        if (s.name) {
+          setPenggunaOptions(uniq(s.name).map(v => ({ value: v, label: v })));
+        } else if (s.user) {
+          setPenggunaOptions(
+            Array.from(new Set(optRows.map(r => r[s.user]).filter(Boolean).map(String))).map(v => ({
+              value: v,
+              label: pmap[v] || v,
+            }))
+          );
+        } else {
+          setPenggunaOptions([]);
+        }
       });
-      setProfiles(pmap);
-
-      setAksiOptions(uniq(s.action));
-      setTabelOptions(uniq(s.table));
-      if (s.name) {
-        setPenggunaOptions(uniq(s.name).map(v => ({ value: v, label: v })));
-      } else if (s.user) {
-        setPenggunaOptions(
-          Array.from(new Set(optRows.map(r => r[s.user]).filter(Boolean).map(String))).map(v => ({
-            value: v,
-            label: pmap[v] || v,
-          }))
-        );
-      } else {
-        setPenggunaOptions([]);
-      }
     } catch (e: any) {
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
       if (isTableMissing(e)) {
         setSetupNeeded(true);
         setError('');
@@ -418,19 +518,28 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
         setTotal(0);
       }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [canDelete, loadFallbackPage, enrichSummariesAsync]);
 
-  /** Halaman data: count + .range + filter, terbaru dulu. */
+  /** Halaman data: count + .range + filter, terbaru dulu (dengan guard anti race-condition). */
   const fetchPage = useCallback(async () => {
     if (!schema) return;
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false;
+      return;
+    }
+    const seq = ++fetchSeqRef.current;
     if (usingFallbackRecords) {
       setLoading(true);
       try {
         await loadFallbackPage(page);
       } finally {
-        setLoading(false);
+        if (mountedRef.current && seq === fetchSeqRef.current) {
+          setLoading(false);
+        }
       }
       return;
     }
@@ -454,8 +563,8 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
           const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
           q = q.gte(schema.time, start.toISOString()).lt(schema.time, end.toISOString());
         }
-        if (withSearch && filters.search.trim()) {
-          const term = filters.search
+        if (withSearch && debouncedSearch.trim()) {
+          const term = debouncedSearch
             .trim()
             .replace(/[%_(),."']/g, ' ')
             .replace(/\s+/g, ' ')
@@ -470,8 +579,11 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
       };
 
       let res: any = await run(true);
-      if (res.error && filters.search.trim()) {
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
+
+      if (res.error && debouncedSearch.trim()) {
         const retry: any = await run(false);
+        if (!mountedRef.current || seq !== fetchSeqRef.current) return;
         if (!retry.error) {
           res = retry;
           setNotice('Pencarian teks tidak didukung kolom ini — data ditampilkan tanpa filter pencarian.');
@@ -482,51 +594,15 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
         err.code = res.error.code;
         throw err;
       }
-      setRows(res.data || []);
+      const pageRows = (res.data || []) as Record<string, unknown>[];
+      setRows(pageRows);
       setTotal(res.count || 0);
+      setLoading(false);
 
-      // Ringkasan record terkait (tampilan saja) supaya kolom DETAIL terbaca manusia.
-      // Satu query per halaman; record yang sudah dihapus dilewati.
-      if (schema.detail) {
-        const pageRows = (res.data || []) as Record<string, unknown>[];
-        const ids = Array.from(
-          new Set(
-            pageRows
-              .map(r => parseDetail(r[schema.detail!]).recordId)
-              .filter((v): v is string => Boolean(v))
-          )
-        ).slice(0, 30);
-        if (ids.length === 0) {
-          setRecordSummaries({});
-        } else {
-          try {
-            const rec = await supabase
-              .from('sidata_records')
-              .select('id, type, data')
-              .in('id', ids);
-            const map: Record<string, string> = {};
-            (rec.data || []).forEach(r => {
-              try {
-                const raw = r.data;
-                const d = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
-                const full = {
-                  ...d,
-                  id: r.id,
-                  type: r.type || (typeof d.type === 'string' ? d.type : ''),
-                } as unknown as SidataRecord;
-                const s = getSummary(full);
-                map[r.id] = /^[-|\s]*$/.test(s) ? '' : s;
-              } catch {
-                /* ringkasan tidak wajib */
-              }
-            });
-            setRecordSummaries(map);
-          } catch {
-            setRecordSummaries({});
-          }
-        }
-      }
+      // Perkaya ringkasan record di latar belakang tanpa menahan spinner
+      enrichSummariesAsync(pageRows, schema.detail, seq);
     } catch (e: any) {
+      if (!mountedRef.current || seq !== fetchSeqRef.current) return;
       if (isTableMissing(e)) {
         setSetupNeeded(true);
         setError('');
@@ -536,16 +612,29 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
         setRows([]);
       }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [schema, filters, page, usingFallbackRecords, loadFallbackPage]);
+  }, [
+    schema,
+    filters.aksi,
+    filters.tabel,
+    filters.pengguna,
+    filters.tanggal,
+    debouncedSearch,
+    page,
+    usingFallbackRecords,
+    loadFallbackPage,
+    enrichSummariesAsync,
+  ]);
 
   useEffect(() => {
-    init();
+    void init();
   }, [init]);
 
   useEffect(() => {
-    fetchPage();
+    void fetchPage();
   }, [fetchPage]);
 
   const handleDeleteRow = async () => {
@@ -928,12 +1017,12 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
         </div>
       )}
 
-      {loading ? (
+      {loading && rows.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3 bg-card rounded-2xl border border-border">
           <Loader2 className="w-7 h-7 animate-spin text-primary" />
           <p className="text-sm text-muted-foreground">Memuat log aktivitas…</p>
         </div>
-      ) : total === 0 ? (
+      ) : total === 0 && !loading ? (
         <div className="text-center py-16 bg-card rounded-2xl border border-border">
           <History className="w-10 h-10 text-muted-foreground/40 mx-auto mb-3" />
           <h3 className="text-base font-bold text-foreground">Belum ada aktivitas tercatat</h3>
@@ -954,7 +1043,7 @@ export default function LogAktivitas({ canDelete = true, onBack }: LogAktivitasP
           )}
         </div>
       ) : (
-        <div className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm">
+        <div className={`bg-card rounded-2xl border border-border overflow-hidden shadow-sm transition-opacity duration-200 ${loading ? 'opacity-65' : 'opacity-100'}`}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>

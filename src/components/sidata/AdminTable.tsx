@@ -202,44 +202,48 @@ export default function AdminTable({ records, activeType, loading, onExport, onE
     return result;
   }, [records, activeType, filtersForType]);
 
-  let filtered = records.filter(d => d.type === activeType);
+  const filtered = useMemo(() => {
+    let list = records.filter(d => d.type === activeType);
 
-  // Apply dropdown filters
-  for (const def of filtersForType) {
-    const sel = filterValues[def.field];
-    if (!sel) continue;
-    filtered = filtered.filter(rec => {
-      const raw = (rec as any)[def.field];
-      if (raw === undefined || raw === null || raw === '') return false;
-      if (def.multi) {
-        const parts = String(raw).split('|').map(s => s.trim());
-        return parts.includes(sel);
-      }
-      return String(raw).trim() === sel;
-    });
-  }
-
-  // Apply calendar (date picker) filter — menyaring sesuai tanggal yang dipilih
-  if (dateField && dateFilter) {
-    filtered = filtered.filter(rec => {
-      const raw = rec[dateField];
-      if (raw === undefined || raw === null || raw === '') return false;
-      return String(raw).slice(0, 10) === dateFilter;
-    });
-  }
-
-  if (search) {
-    const s = search.toLowerCase();
-    filtered = filtered.filter(d => {
-      for (const [k, v] of Object.entries(d)) {
-        if (k === 'id' || k === 'type' || v === null || v === undefined) continue;
-        if (typeof v === 'string' || typeof v === 'number') {
-          if (String(v).toLowerCase().includes(s)) return true;
+    // Apply dropdown filters
+    for (const def of filtersForType) {
+      const sel = filterValues[def.field];
+      if (!sel) continue;
+      list = list.filter(rec => {
+        const raw = (rec as Record<string, unknown>)[def.field];
+        if (raw === undefined || raw === null || raw === '') return false;
+        if (def.multi) {
+          const parts = String(raw).split('|').map(s => s.trim());
+          return parts.includes(sel);
         }
-      }
-      return false;
-    });
-  }
+        return String(raw).trim() === sel;
+      });
+    }
+
+    // Apply calendar (date picker) filter — menyaring sesuai tanggal yang dipilih
+    if (dateField && dateFilter) {
+      list = list.filter(rec => {
+        const raw = rec[dateField];
+        if (raw === undefined || raw === null || raw === '') return false;
+        return String(raw).slice(0, 10) === dateFilter;
+      });
+    }
+
+    if (search) {
+      const s = search.toLowerCase();
+      list = list.filter(d => {
+        for (const [k, v] of Object.entries(d)) {
+          if (k === 'id' || k === 'type' || v === null || v === undefined) continue;
+          if (typeof v === 'string' || typeof v === 'number') {
+            if (String(v).toLowerCase().includes(s)) return true;
+          }
+        }
+        return false;
+      });
+    }
+
+    return list;
+  }, [records, activeType, filtersForType, filterValues, dateField, dateFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);

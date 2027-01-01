@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DataType, SidataRecord, typeLabels, namaPegawaiOptions } from '@/lib/sidata-config';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -103,19 +103,17 @@ function normalizeKecamatan(v: string) {
   return (v || '').replace(/^Kecamatan\s+/i, '').trim();
 }
 
-function splitMulti(v: any): string[] {
+function splitMulti(v: unknown): string[] {
   if (!v) return [];
   if (Array.isArray(v)) return v.map(String).filter(Boolean);
   const s = String(v);
-  // Split by semicolon or newline only — commas are part of names like "Budiansani, ST"
-  const parts = s.split(/[;\n]+/).map(x => x.trim()).filter(Boolean);
-  // Try to match against known employee list to recover names accidentally joined
+  const parts = s.split(/[;\n|]+/).map(x => x.trim()).filter(Boolean);
   const matched: string[] = [];
-  parts.forEach(part => {
+  for (const part of parts) {
     const hits = namaPegawaiOptions.filter(n => part.includes(n));
     if (hits.length > 0) matched.push(...hits);
     else matched.push(part);
-  });
+  }
   return matched;
 }
 
@@ -126,18 +124,104 @@ export default function ModuleDashboard({ type, records, loading, onBack, rootLa
   const dateField = dateFieldMap[type];
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
 
-  // Tahun yang tersedia pada data laporan ini (untuk pemilih tahun grafik per bulan
-  // dan untuk metrik "Rentang Data").
-  const availableYears = useMemo(() => {
-    const yearSet = new Set<number>();
-    items.forEach(it => {
-      const d = it[dateField] || it.submitted_at;
-      if (!d) return;
-      const dt = new Date(d);
-      if (!isNaN(dt.getTime())) yearSet.add(dt.getFullYear());
-    });
-    return Array.from(yearSet).sort((a, b) => b - a); // terbaru dulu
-  }, [items, dateField]);
+  // Reset pilihan tahun saat berpindah modul agar tidak tertahan di tahun modul sebelumnya
+  useEffect(() => {
+    setSelectedYear(null);
+  }, [type]);
+
+  // Satu lintasan agregasi untuk seluruh grafik & tabel frekuensi agar ribuan baris tetap instan
+  const aggregated = useMemo(() => {
+    const yearMonthCounts = new Map<number, number[]>();
+    const pieMap = new Map<string, number>();
+    const topMap = new Map<string, number>();
+    const peopleMap = new Map<string, number>();
+    const freqMap = new Map<string, number>();
+    const operatorSet = new Set<string>();
+
+    const shouldNormalizePie =
+      cfg.pieField === 'tujuan_perjalanan' ||
+      cfg.pieField === 'kecamatan_bpn' ||
+      cfg.pieField === 'lokasi_dokumen' ||
+      cfg.pieField === 'kecamatan_tamu';
+
+    for (const it of items) {
+      // 1. Parse tanggal sekali per baris -> indeks tahun & bulan sekaligus
+      const rawDate = it[dateField] || it.submitted_at;
+      if (rawDate) {
+        const dt = new Date(String(rawDate));
+        if (!Number.isNaN(dt.getTime())) {
+          const y = dt.getFullYear();
+          let months = yearMonthCounts.get(y);
+          if (!months) {
+            months = new Array(12).fill(0);
+            yearMonthCounts.set(y, months);
+          }
+          months[dt.getMonth()]++;
+        }
+      }
+
+      // 2. Pie / distribusi
+      if (cfg.pieField) {
+        const rawPie = it[cfg.pieField];
+        if (rawPie) {
+          const key = shouldNormalizePie ? normalizeKecamatan(String(rawPie)) : String(rawPie);
+          if (key) pieMap.set(key, (pieMap.get(key) || 0) + 1);
+        }
+      }
+
+      // 3. Top-N bar
+      if (cfg.topField) {
+        const rawTop = it[cfg.topField];
+        if (rawTop) {
+          const key = normalizeKecamatan(String(rawTop));
+          if (key) topMap.set(key, (topMap.get(key) || 0) + 1);
+        }
+      }
+
+      // 4. Pegawai aktif (sekali splitMulti, dipakai untuk peopleData & petugasCount sekaligus)
+      if (cfg.peopleField) {
+        const arr = splitMulti(it[cfg.peopleField]);
+        for (const name of arr) {
+          const full = name.trim();
+          if (full) peopleMap.set(full, (peopleMap.get(full) || 0) + 1);
+        }
+      } else if (cfg.petugasLabel === 'Operator' && it.operator) {
+        const op = String(it.operator).trim();
+        if (op) operatorSet.add(op);
+      }
+
+      // 5. Tabel frekuensi
+      if (cfg.freqField) {
+        const rawFreq = it[cfg.freqField];
+        if (rawFreq) {
+          const key = normalizeKecamatan(String(rawFreq));
+          if (key) freqMap.set(key, (freqMap.get(key) || 0) + 1);
+        }
+      }
+    }
+
+    const availableYears = Array.from(yearMonthCounts.keys()).sort((a, b) => b - a);
+    const pieData = Array.from(pieMap.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10);
+    const topData = Array.from(topMap.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 8);
+    const peopleData = Array.from(peopleMap.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 10);
+    const freqData = Array.from(freqMap.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+    const petugasCount = cfg.peopleField ? peopleMap.size : operatorSet.size;
+
+    return { yearMonthCounts, availableYears, pieData, topData, peopleData, freqData, petugasCount };
+  }, [items, dateField, cfg.pieField, cfg.topField, cfg.peopleField, cfg.freqField, cfg.petugasLabel]);
+
+  const { availableYears, pieData, topData, peopleData, freqData, petugasCount } = aggregated;
 
   const years = availableYears.length > 0 ? availableYears : [new Date().getFullYear()];
   const activeYear = selectedYear !== null && years.includes(selectedYear) ? selectedYear : years[0];
@@ -150,91 +234,9 @@ export default function ModuleDashboard({ type, records, loading, onBack, rootLa
       : `${availableYears[availableYears.length - 1]}–${availableYears[0]}`;
 
   const monthlyData = useMemo(() => {
-    const counts = new Array(12).fill(0);
-    items.forEach(it => {
-      const d = it[dateField] || it.submitted_at;
-      if (!d) return;
-      const dt = new Date(d);
-      if (isNaN(dt.getTime()) || dt.getFullYear() !== activeYear) return;
-      counts[dt.getMonth()]++;
-    });
-    return MONTHS.map((m, i) => ({ month: m, value: counts[i] }));
-  }, [items, dateField, activeYear]);
-
-  const pieData = useMemo(() => {
-    if (!cfg.pieField) return [];
-    const map = new Map<string, number>();
-    items.forEach(it => {
-      let v = it[cfg.pieField!];
-      if (!v) return;
-      v = type === 'buku_tamu' && cfg.pieField === 'kecamatan_tamu' ? normalizeKecamatan(v) : v;
-      if (cfg.pieField === 'tujuan_perjalanan' || cfg.pieField === 'kecamatan_bpn' || cfg.pieField === 'lokasi_dokumen' || cfg.pieField === 'kecamatan_tamu') {
-        v = normalizeKecamatan(v);
-      }
-      map.set(v, (map.get(v) || 0) + 1);
-    });
-    return Array.from(map.entries())
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 10);
-  }, [items, cfg.pieField, type]);
-
-  const topData = useMemo(() => {
-    if (!cfg.topField) return [];
-    const map = new Map<string, number>();
-    items.forEach(it => {
-      let v = it[cfg.topField!];
-      if (!v) return;
-      v = normalizeKecamatan(v);
-      map.set(v, (map.get(v) || 0) + 1);
-    });
-    return Array.from(map.entries())
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 8);
-  }, [items, cfg.topField]);
-
-  const peopleData = useMemo(() => {
-    if (!cfg.peopleField) return [];
-    const map = new Map<string, number>();
-    items.forEach(it => {
-      const arr = splitMulti(it[cfg.peopleField!]);
-      arr.forEach(name => {
-        const full = name.trim();
-        if (!full) return;
-        map.set(full, (map.get(full) || 0) + 1);
-      });
-    });
-    return Array.from(map.entries())
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 10);
-  }, [items, cfg.peopleField]);
-
-  const freqData = useMemo(() => {
-    if (!cfg.freqField) return [];
-    const map = new Map<string, number>();
-    items.forEach(it => {
-      let v = it[cfg.freqField!];
-      if (!v) return;
-      v = normalizeKecamatan(v);
-      map.set(v, (map.get(v) || 0) + 1);
-    });
-    return Array.from(map.entries())
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value);
-  }, [items, cfg.freqField]);
-
-  // Petugas count (unique people)
-  const petugasCount = useMemo(() => {
-    const set = new Set<string>();
-    if (cfg.peopleField) {
-      items.forEach(it => splitMulti(it[cfg.peopleField!]).forEach(n => set.add(n.trim())));
-    } else if (cfg.petugasLabel === 'Operator') {
-      items.forEach(it => { if (it.operator) set.add(String(it.operator).trim()); });
-    }
-    return set.size;
-  }, [items, cfg.peopleField, cfg.petugasLabel]);
+    const counts = aggregated.yearMonthCounts.get(activeYear);
+    return MONTHS.map((m, i) => ({ month: m, value: counts ? counts[i] : 0 }));
+  }, [aggregated.yearMonthCounts, activeYear]);
 
   const total = items.length;
 
@@ -329,7 +331,7 @@ export default function ModuleDashboard({ type, records, loading, onBack, rootLa
                     <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
                     <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                    <Bar dataKey="value" fill="#3b82f6" name="Jumlah" radius={[4,4,0,0]} />
+                    <Bar dataKey="value" fill="#3b82f6" name="Jumlah" radius={[4,4,0,0]} animationDuration={320} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -341,7 +343,7 @@ export default function ModuleDashboard({ type, records, loading, onBack, rootLa
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
-                      <Pie data={pieData} dataKey="value" nameKey="name" cx="40%" cy="50%" outerRadius={85}>
+                      <Pie data={pieData} dataKey="value" nameKey="name" cx="40%" cy="50%" outerRadius={85} animationDuration={360}>
                         {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                       </Pie>
                       <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
@@ -377,7 +379,7 @@ export default function ModuleDashboard({ type, records, loading, onBack, rootLa
                       <XAxis type="number" tick={{ fontSize: 11 }} allowDecimals={false} />
                       <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={120} />
                       <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                      <Bar dataKey="value" fill="#3b82f6" name="Jumlah" radius={[0,4,4,0]} />
+                      <Bar dataKey="value" fill="#3b82f6" name="Jumlah" radius={[0,4,4,0]} animationDuration={320} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -404,7 +406,7 @@ export default function ModuleDashboard({ type, records, loading, onBack, rootLa
                       <XAxis type="number" tick={{ fontSize: 11 }} allowDecimals={false} />
                       <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={130} />
                       <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                      <Bar dataKey="value" fill="#f97316" name="Frekuensi" radius={[0,4,4,0]} />
+                      <Bar dataKey="value" fill="#f97316" name="Frekuensi" radius={[0,4,4,0]} animationDuration={320} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

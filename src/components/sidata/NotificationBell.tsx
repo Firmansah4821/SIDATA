@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, isSupabaseConfigured } from '@/integrations/supabase/client';
 import { Bell } from 'lucide-react';
 import { typeLabels, DataType } from '@/lib/sidata-config';
 
@@ -8,6 +8,16 @@ interface Notification {
   message: string;
   time: Date;
   recordType: string;
+}
+
+function saveViewedIds(ids: Set<string>) {
+  try {
+    // Batasi maksimal 500 ID terakhir agar localStorage tidak pernah penuh
+    const arr = Array.from(ids).slice(-500);
+    localStorage.setItem('sidata-viewed-records', JSON.stringify(arr));
+  } catch {
+    // Abaikan error penyimpanan (mode privat/kuota penuh)
+  }
 }
 
 export default function NotificationBell() {
@@ -19,58 +29,66 @@ export default function NotificationBell() {
       return saved ? new Set(JSON.parse(saved)) : new Set();
     } catch { return new Set(); }
   });
+  const viewedIdsRef = useRef<Set<string>>(viewedIds);
+  viewedIdsRef.current = viewedIds;
   const ref = useRef<HTMLDivElement>(null);
 
   // Load unviewed records on mount
   const loadUnviewedRecords = useCallback(async () => {
-    const { data } = await supabase
-      .from('sidata_records')
-      .select('id, type, created_at')
-      .order('created_at', { ascending: false })
-      .limit(50);
+    if (!isSupabaseConfigured) return;
+    try {
+      const { data } = await supabase
+        .from('sidata_records')
+        .select('id, type, created_at')
+        .order('created_at', { ascending: false })
+        .limit(50);
 
-    if (data) {
-      const unviewed = data
-        .filter((r: any) => !viewedIds.has(r.id))
-        .map((r: any) => ({
-          id: r.id,
-          message: `Data baru: ${typeLabels[r.type as DataType] || r.type}`,
-          time: new Date(r.created_at),
-          recordType: r.type,
-        }));
-      setNotifications(unviewed);
+      if (data) {
+        const unviewed = data
+          .filter((r) => !viewedIdsRef.current.has(r.id))
+          .map((r) => ({
+            id: r.id,
+            message: `Data baru: ${typeLabels[r.type as DataType] || r.type}`,
+            time: new Date(r.created_at),
+            recordType: r.type,
+          }));
+        setNotifications(unviewed);
+      }
+    } catch {
+      // Abaikan error jaringan sesaat pada notifikasi
     }
-  }, [viewedIds]);
-
-  useEffect(() => {
-    loadUnviewedRecords();
   }, []);
 
-  // Realtime listener for new records
   useEffect(() => {
+    void loadUnviewedRecords();
+  }, [loadUnviewedRecords]);
+
+  // Realtime listener — subscribe sekali saja (memakai ref agar tidak putus-sambung saat viewedIds berubah)
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
     const channel = supabase
       .channel('admin-notifications')
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'sidata_records' },
         (payload) => {
-          const newRecord = payload.new as any;
-          if (!viewedIds.has(newRecord.id)) {
-            const typeLabel = typeLabels[newRecord.type as DataType] || newRecord.type;
-            const notif: Notification = {
-              id: newRecord.id,
-              message: `Data baru: ${typeLabel}`,
-              time: new Date(),
-              recordType: newRecord.type,
-            };
-            setNotifications(prev => [notif, ...prev]);
-          }
+          const newRecord = payload.new as { id?: string; type?: string };
+          if (!newRecord?.id || viewedIdsRef.current.has(newRecord.id)) return;
+          const recordType = newRecord.type || '';
+          const typeLabel = typeLabels[recordType as DataType] || recordType;
+          const notif: Notification = {
+            id: newRecord.id,
+            message: `Data baru: ${typeLabel}`,
+            time: new Date(),
+            recordType,
+          };
+          setNotifications(prev => (prev.some(n => n.id === notif.id) ? prev : [notif, ...prev].slice(0, 50)));
         }
       )
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
-  }, [viewedIds]);
+    return () => { void supabase.removeChannel(channel); };
+  }, []);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -82,29 +100,31 @@ export default function NotificationBell() {
 
   // Mark all as viewed when opening notification panel
   const handleMarkViewed = () => {
-    const newViewed = new Set(viewedIds);
+    const newViewed = new Set(viewedIdsRef.current);
     notifications.forEach(n => newViewed.add(n.id));
     setViewedIds(newViewed);
-    localStorage.setItem('sidata-viewed-records', JSON.stringify([...newViewed]));
+    saveViewedIds(newViewed);
     setNotifications([]);
     setOpen(false);
   };
 
   // Also expose a method to mark viewed when records are opened in laporan
   useEffect(() => {
-    const handler = (e: CustomEvent) => {
-      if (e.detail?.recordId) {
+    const handler = (e: Event) => {
+      const custom = e as CustomEvent<{ recordId?: string }>;
+      const recordId = custom.detail?.recordId;
+      if (recordId) {
         setViewedIds(prev => {
           const next = new Set(prev);
-          next.add(e.detail.recordId);
-          localStorage.setItem('sidata-viewed-records', JSON.stringify([...next]));
+          next.add(recordId);
+          saveViewedIds(next);
           return next;
         });
-        setNotifications(prev => prev.filter(n => n.id !== e.detail.recordId));
+        setNotifications(prev => prev.filter(n => n.id !== recordId));
       }
     };
-    window.addEventListener('sidata-record-viewed' as any, handler);
-    return () => window.removeEventListener('sidata-record-viewed' as any, handler);
+    window.addEventListener('sidata-record-viewed', handler);
+    return () => window.removeEventListener('sidata-record-viewed', handler);
   }, []);
 
   const unreadCount = notifications.length;

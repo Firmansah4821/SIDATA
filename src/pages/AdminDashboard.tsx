@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { DataType, SidataRecord, typeLabels } from '@/lib/sidata-config';
 import { exportPDF, buildPdfColumns, buildRecordPdfFileName } from '@/lib/pdf-export';
 import { printSingleRecord } from '@/lib/print-report';
@@ -9,6 +9,10 @@ import {
   updateRecord,
   loadStatsOnly,
   recomputeConflictsForDate,
+  getCachedStats,
+  invalidateRecordsCache,
+  prefetchRecordsByType,
+  ALL_DATA_TYPES,
 } from '@/lib/sidata-store';
 import { exportToExcel, exportSingleToExcel } from '@/lib/excel-export';
 import { logAudit } from '@/lib/audit-logger';
@@ -52,16 +56,20 @@ function getInitialPengaturanFromPath(): { isPengaturan: boolean; tab: Pengatura
 
 export default function AdminDashboard({ auth }: AdminDashboardProps) {
   const [records, setRecords] = useState<SidataRecord[]>([]);
-  const [stats, setStats] = useState<Record<DataType, number>>({
-    surat_masuk: 0,
-    surat_keluar: 0,
-    buku_tamu: 0,
-    inventaris_dokumen: 0,
-    pengajuan_bpn: 0,
-    perjalanan_dinas: 0,
-    agenda_rapat: 0,
-    lembur: 0,
-  });
+  const [initialCachedStats] = useState(() => getCachedStats());
+  const [stats, setStats] = useState<Record<DataType, number>>(
+    () =>
+      initialCachedStats ?? {
+        surat_masuk: 0,
+        surat_keluar: 0,
+        buku_tamu: 0,
+        inventaris_dokumen: 0,
+        pengajuan_bpn: 0,
+        perjalanan_dinas: 0,
+        agenda_rapat: 0,
+        lembur: 0,
+      }
+  );
   const [loadedTypes, setLoadedTypes] = useState<Set<DataType>>(new Set());
   const [laporanLoading, setLaporanLoading] = useState(false);
 
@@ -82,8 +90,9 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
   const [moduleDashboardLoading, setModuleDashboardLoading] = useState(false);
   const [kalenderType, setKalenderType] = useState<DataType>('surat_masuk');
   const [kalenderLoading, setKalenderLoading] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCachedStats);
   const [activityRefreshKey, setActivityRefreshKey] = useState(0);
+  const welcomeShownRef = useRef(false);
 
   // Sinkronkan URL untuk halaman Pengaturan & tab aktif
   useEffect(() => {
@@ -121,7 +130,7 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
       if (!force && loadedTypes.has(type)) return;
       setLaporanLoading(true);
       try {
-        const data = await loadRecordsByType(type);
+        const data = await loadRecordsByType(type, { force });
         setRecords((prev) => {
           const others = prev.filter((r) => r.type !== type);
           return [...others, ...data].sort((a, b) =>
@@ -137,42 +146,81 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     [loadedTypes]
   );
 
-  // Fast initial load: exact COUNT(*) per category (tidak pernah mentok 1000)
+  // Fast initial load: langsung tampilkan cache sesi bila ada, lalu sinkronkan exact COUNT(*) & prefetch senyap 2 modul teratas
   useEffect(() => {
+    let active = true;
+    let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
     const init = async () => {
-      setLoading(true);
-      const s = await loadStatsOnly();
-      setStats(s);
-      setLoading(false);
+      try {
+        const s = await loadStatsOnly();
+        if (!active) return;
+        setStats(s);
+
+        // Prefetch senyap 2 kategori teratas yang berisi data saat browser idle agar Klik Grafik / Laporan instan
+        const topTypes = ALL_DATA_TYPES.filter((t) => (s[t] || 0) > 0)
+          .sort((a, b) => (s[b] || 0) - (s[a] || 0))
+          .slice(0, 2);
+        if (topTypes.length > 0) {
+          prefetchTimer = setTimeout(() => {
+            if (!active) return;
+            topTypes.forEach((t) => prefetchRecordsByType(t));
+          }, 900);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     };
-    init();
+    void init();
     void ensureQuickOperatorProvisioned();
+    return () => {
+      active = false;
+      if (prefetchTimer) clearTimeout(prefetchTimer);
+    };
   }, []);
 
-  // Real-time sinkronisasi angka total & log aktivitas saat data ditambah/diubah/dihapus
+  // Real-time sinkronisasi angka total & log aktivitas (di-debounce 350ms agar tidak menembak request ganda)
   useEffect(() => {
     if (!isSupabaseConfigured) return;
+    let rtTimer: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel('sidata-admin-dashboard-rt')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'sidata_records' },
-        () => {
-          void loadStatsOnly().then(setStats);
-          setActivityRefreshKey((k) => k + 1);
+        (payload) => {
+          const changedType =
+            ((payload.new as { type?: DataType } | null)?.type ||
+              (payload.old as { type?: DataType } | null)?.type) ??
+            undefined;
+          invalidateRecordsCache(changedType);
+          if (changedType) {
+            setLoadedTypes((prev) => {
+              if (!prev.has(changedType)) return prev;
+              const next = new Set(prev);
+              next.delete(changedType);
+              return next;
+            });
+          }
+          if (rtTimer) clearTimeout(rtTimer);
+          rtTimer = setTimeout(() => {
+            void loadStatsOnly().then(setStats);
+            setActivityRefreshKey((k) => k + 1);
+          }, 350);
         }
       )
       .subscribe();
     return () => {
+      if (rtTimer) clearTimeout(rtTimer);
       void supabase.removeChannel(channel);
     };
   }, []);
 
+  const welcomeName = auth.profile?.full_name || auth.profile?.username || 'Administrator';
   useEffect(() => {
-    if (loading) return;
-    const displayName = auth.profile?.full_name || auth.profile?.username || 'Administrator';
-    showSidataToast(`Login berhasil\nSelamat datang, ${displayName}`, 'success');
-  }, [loading]);
+    if (loading || welcomeShownRef.current) return;
+    welcomeShownRef.current = true;
+    showSidataToast(`Login berhasil\nSelamat datang, ${welcomeName}`, 'success');
+  }, [loading, welcomeName]);
 
   const requestLogout = () => {
     setLogoutConfirmOpen(true);
@@ -356,17 +404,9 @@ export default function AdminDashboard({ auth }: AdminDashboardProps) {
     setView('admin-kalender');
   };
 
-  const handleSelectKalenderType = useCallback(
-    async (type: DataType) => {
-      setKalenderType(type);
-      if (!loadedTypes.has(type)) {
-        setKalenderLoading(true);
-        await loadLaporanType(type);
-        setKalenderLoading(false);
-      }
-    },
-    [loadedTypes, loadLaporanType]
-  );
+  const handleSelectKalenderType = useCallback((type: DataType) => {
+    setKalenderType(type);
+  }, []);
 
   useEffect(() => {
     if (view === 'admin-kalender' && !loadedTypes.has(kalenderType)) {

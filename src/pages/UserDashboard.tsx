@@ -1,10 +1,14 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { DataType, SidataRecord, typeLabels } from '@/lib/sidata-config';
 import {
   loadRecordsByType,
   addRecord,
   loadStatsOnly,
   recomputeConflictsForDate,
+  getCachedStats,
+  invalidateRecordsCache,
+  prefetchRecordsByType,
+  ALL_DATA_TYPES,
 } from '@/lib/sidata-store';
 import { logAudit } from '@/lib/audit-logger';
 import { useIdleTimeout, markSessionExpired } from '@/hooks/useIdleTimeout';
@@ -37,23 +41,27 @@ interface UserDashboardProps {
 
 export default function UserDashboard({ auth }: UserDashboardProps) {
   const [records, setRecords] = useState<SidataRecord[]>([]);
-  const [stats, setStats] = useState<Record<DataType, number>>({
-    surat_masuk: 0,
-    surat_keluar: 0,
-    buku_tamu: 0,
-    inventaris_dokumen: 0,
-    pengajuan_bpn: 0,
-    perjalanan_dinas: 0,
-    agenda_rapat: 0,
-    lembur: 0,
-  });
+  const [initialCachedStats] = useState(() => getCachedStats());
+  const [stats, setStats] = useState<Record<DataType, number>>(
+    () =>
+      initialCachedStats ?? {
+        surat_masuk: 0,
+        surat_keluar: 0,
+        buku_tamu: 0,
+        inventaris_dokumen: 0,
+        pengajuan_bpn: 0,
+        perjalanan_dinas: 0,
+        agenda_rapat: 0,
+        lembur: 0,
+      }
+  );
   const [view, setView] = useState<UserView>('dashboard');
   const [inputType, setInputType] = useState<DataType>('surat_masuk');
   const [sidebarVisible, setSidebarVisible] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
   const [submenuOpen, setSubmenuOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCachedStats);
   const [moduleDashboardType, setModuleDashboardType] = useState<DataType>('surat_masuk');
   const [moduleDashboardLoading, setModuleDashboardLoading] = useState(false);
   const [loadedTypes, setLoadedTypes] = useState<Set<DataType>>(new Set());
@@ -61,31 +69,13 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
   const [kalenderLoading, setKalenderLoading] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [activityRefreshKey, setActivityRefreshKey] = useState(0);
+  const welcomeShownRef = useRef(false);
 
   useIdleTimeout(async () => {
     markSessionExpired();
     await auth.signOut();
     showSidataToast('Sesi habis karena tidak aktif selama 15 menit', 'info');
   }, !!auth.user);
-
-  const handleOpenModuleDashboard = useCallback(
-    async (type: DataType) => {
-      setModuleDashboardType(type);
-      setView('module-dashboard');
-      if (!loadedTypes.has(type)) {
-        setModuleDashboardLoading(true);
-        const data = await loadRecordsByType(type);
-        setRecords((prev) => {
-          const others = prev.filter((r) => r.type !== type);
-          return [...others, ...data];
-        });
-        setStats((prev) => ({ ...prev, [type]: data.length }));
-        setLoadedTypes((prev) => new Set(prev).add(type));
-        setModuleDashboardLoading(false);
-      }
-    },
-    [loadedTypes]
-  );
 
   const loadTypeIfNeeded = useCallback(
     async (type: DataType) => {
@@ -101,13 +91,32 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     [loadedTypes]
   );
 
+  const handleOpenModuleDashboard = useCallback(
+    async (type: DataType) => {
+      setModuleDashboardType(type);
+      setView('module-dashboard');
+      if (!loadedTypes.has(type)) {
+        setModuleDashboardLoading(true);
+        try {
+          await loadTypeIfNeeded(type);
+        } finally {
+          setModuleDashboardLoading(false);
+        }
+      }
+    },
+    [loadedTypes, loadTypeIfNeeded]
+  );
+
   const handleSelectKalenderType = useCallback(
     async (type: DataType) => {
       setKalenderType(type);
       if (!loadedTypes.has(type)) {
         setKalenderLoading(true);
-        await loadTypeIfNeeded(type);
-        setKalenderLoading(false);
+        try {
+          await loadTypeIfNeeded(type);
+        } finally {
+          setKalenderLoading(false);
+        }
       }
     },
     [loadedTypes, loadTypeIfNeeded]
@@ -117,44 +126,85 @@ export default function UserDashboard({ auth }: UserDashboardProps) {
     setView('kalender');
     if (!loadedTypes.has(kalenderType)) {
       setKalenderLoading(true);
-      await loadTypeIfNeeded(kalenderType);
-      setKalenderLoading(false);
+      try {
+        await loadTypeIfNeeded(kalenderType);
+      } finally {
+        setKalenderLoading(false);
+      }
     }
   }, [loadedTypes, kalenderType, loadTypeIfNeeded]);
 
   useEffect(() => {
+    let active = true;
+    let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
     const init = async () => {
-      setLoading(true);
-      const s = await loadStatsOnly();
-      setStats(s);
-      setLoading(false);
+      try {
+        const s = await loadStatsOnly();
+        if (!active) return;
+        setStats(s);
+
+        const topTypes = ALL_DATA_TYPES.filter((t) => (s[t] || 0) > 0)
+          .sort((a, b) => (s[b] || 0) - (s[a] || 0))
+          .slice(0, 2);
+        if (topTypes.length > 0) {
+          prefetchTimer = setTimeout(() => {
+            if (!active) return;
+            topTypes.forEach((t) => prefetchRecordsByType(t));
+          }, 900);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     };
-    init();
+    void init();
+    return () => {
+      active = false;
+      if (prefetchTimer) clearTimeout(prefetchTimer);
+    };
   }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
+    let rtTimer: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel('sidata-user-dashboard-rt')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'sidata_records' },
-        () => {
-          void loadStatsOnly().then(setStats);
-          setActivityRefreshKey((k) => k + 1);
+        (payload) => {
+          const changedType =
+            ((payload.new as { type?: DataType } | null)?.type ||
+              (payload.old as { type?: DataType } | null)?.type) ??
+            undefined;
+          invalidateRecordsCache(changedType);
+          if (changedType) {
+            setLoadedTypes((prev) => {
+              if (!prev.has(changedType)) return prev;
+              const next = new Set(prev);
+              next.delete(changedType);
+              return next;
+            });
+          }
+          if (rtTimer) clearTimeout(rtTimer);
+          rtTimer = setTimeout(() => {
+            void loadStatsOnly().then(setStats);
+            setActivityRefreshKey((k) => k + 1);
+          }, 350);
         }
       )
       .subscribe();
     return () => {
+      if (rtTimer) clearTimeout(rtTimer);
       void supabase.removeChannel(channel);
     };
   }, []);
 
+  const welcomeName = auth.profile?.full_name || auth.profile?.username || 'Operator';
   useEffect(() => {
-    if (loading) return;
-    const displayName = auth.profile?.full_name || auth.profile?.username || 'Operator';
-    showSidataToast(`Login berhasil\nSelamat datang, ${displayName}`, 'success');
-  }, [loading]);
+    if (loading || welcomeShownRef.current) return;
+    welcomeShownRef.current = true;
+    showSidataToast(`Login berhasil\nSelamat datang, ${welcomeName}`, 'success');
+  }, [loading, welcomeName]);
 
   const requestLogout = () => {
     setLogoutConfirmOpen(true);

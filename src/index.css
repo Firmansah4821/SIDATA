@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -178,10 +178,10 @@
   }
   .login-hero-atr {
     background:
-      radial-gradient(68% 62% at 88% 96%, rgba(224, 142, 22, 0.92) 0%, rgba(196, 118, 16, 0.62) 32%, rgba(92, 92, 24, 0.28) 58%, transparent 80%),
-      radial-gradient(54% 48% at 72% 62%, rgba(247, 198, 76, 0.22) 0%, rgba(16, 118, 72, 0.12) 48%, transparent 74%),
-      radial-gradient(65% 65% at 12% 16%, rgba(4, 72, 46, 0.95) 0%, rgba(3, 52, 34, 0.92) 55%, rgba(4, 44, 28, 1) 100%),
-      linear-gradient(135deg, #043924 0%, #074c31 46%, #165530 76%, #6e5a16 100%);
+      radial-gradient(64% 56% at 94% 98%, rgba(218, 136, 18, 0.94) 0%, rgba(188, 114, 14, 0.66) 30%, rgba(86, 86, 22, 0.3) 56%, transparent 80%),
+      radial-gradient(56% 42% at 50% 6%, rgba(247, 206, 88, 0.24) 0%, rgba(212, 160, 40, 0.08) 46%, transparent 74%),
+      radial-gradient(70% 70% at 10% 24%, rgba(3, 66, 42, 0.96) 0%, rgba(2, 46, 29, 0.94) 55%, rgba(3, 38, 24, 1) 100%),
+      linear-gradient(140deg, #033521 0%, #06482d 44%, #134d2c 74%, #6a5214 100%);
     color: #ffffff;
   }
   .login-field {
@@ -261,17 +261,44 @@
     animation: loginShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
   }
 
-  /* ── Tombol Glassmorphism 'Akses Sistem Arsip' (Tahap 1 Splash) ── */
+  /* ── Tipografi Wordmark 'SIDATA' & Garis Pemisah Emas Halus (Persis Gambar 1 & 2) ── */
+  .sidata-wordmark {
+    font-family: 'Orbitron', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.055em;
+    line-height: 1.04;
+    color: #ffffff;
+    text-shadow:
+      0 0 10px rgba(255, 248, 214, 0.56),
+      0 0 24px rgba(242, 198, 86, 0.34),
+      0 2px 8px rgba(2, 22, 13, 0.32);
+  }
+
+  .sidata-divider-line {
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      rgba(232, 212, 148, 0) 0%,
+      rgba(232, 212, 148, 0.24) 18%,
+      rgba(242, 224, 164, 0.42) 50%,
+      rgba(232, 212, 148, 0.24) 82%,
+      rgba(232, 212, 148, 0) 100%
+    );
+  }
+
+  /* ── Tombol Glassmorphism 'Akses Sistem Arsip →' (Persis Gambar 2) ── */
   .vault-access-btn {
-    background: linear-gradient(135deg, rgba(4, 34, 22, 0.72) 0%, rgba(8, 50, 33, 0.62) 100%);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1.5px solid rgba(236, 198, 102, 0.68);
-    color: #fffdf5;
+    position: relative;
+    background: linear-gradient(180deg, rgba(36, 62, 46, 0.56) 0%, rgba(20, 42, 30, 0.66) 100%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1.25px solid rgba(226, 192, 108, 0.72);
+    color: #f8faf8;
     box-shadow:
-      0 0 0 1px rgba(254, 240, 138, 0.14) inset,
-      0 10px 28px -10px rgba(2, 18, 11, 0.75),
-      0 0 22px -4px rgba(234, 179, 8, 0.36);
+      0 1px 0 0 rgba(255, 249, 216, 0.34) inset,
+      0 -1px 0 0 rgba(242, 204, 108, 0.22) inset,
+      0 8px 22px -10px rgba(2, 18, 11, 0.76),
+      0 0 18px -5px rgba(234, 182, 46, 0.32);
     transition:
       transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
@@ -279,14 +306,48 @@
       background-color 0.22s ease,
       opacity 0.25s ease;
   }
+  .vault-access-btn::before {
+    content: '';
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    top: -2px;
+    height: 3px;
+    border-radius: 9999px;
+    background: radial-gradient(
+      ellipse at center,
+      rgba(255, 251, 224, 0.98) 0%,
+      rgba(250, 218, 126, 0.72) 38%,
+      transparent 78%
+    );
+    filter: blur(0.45px);
+    pointer-events: none;
+  }
+  .vault-access-btn::after {
+    content: '';
+    position: absolute;
+    left: 22%;
+    right: 22%;
+    bottom: -2px;
+    height: 3px;
+    border-radius: 9999px;
+    background: radial-gradient(
+      ellipse at center,
+      rgba(255, 245, 202, 0.88) 0%,
+      rgba(244, 202, 98, 0.58) 40%,
+      transparent 78%
+    );
+    filter: blur(0.5px);
+    pointer-events: none;
+  }
   .vault-access-btn:hover:not(:disabled) {
-    transform: translateY(-2px);
-    border-color: rgba(254, 240, 138, 0.95);
-    background: linear-gradient(135deg, rgba(6, 46, 30, 0.84) 0%, rgba(16, 72, 46, 0.74) 100%);
+    transform: translateY(-1.5px);
+    border-color: rgba(254, 240, 146, 0.94);
+    background: linear-gradient(180deg, rgba(44, 74, 54, 0.7) 0%, rgba(24, 52, 36, 0.78) 100%);
     box-shadow:
-      0 0 0 1px rgba(254, 240, 138, 0.28) inset,
-      0 14px 32px -10px rgba(2, 18, 11, 0.82),
-      0 0 30px -2px rgba(250, 204, 21, 0.54);
+      0 1px 0 0 rgba(255, 250, 224, 0.5) inset,
+      0 12px 28px -10px rgba(2, 18, 11, 0.82),
+      0 0 26px -3px rgba(246, 200, 72, 0.5);
   }
   .vault-access-btn:active:not(:disabled) {
     transform: translateY(0) scale(0.985);
@@ -298,12 +359,12 @@
       0 10px 28px -10px rgba(2, 18, 11, 0.75);
   }
 
-  /* ── Transisi Split-Screen Sinematik ── */
+  /* ── Transisi Split-Screen Sinematik (Kurva Deselerasi Halus & Proporsional) ── */
   .vault-split-ease {
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* ── Brankas Digital 3D & Segel Keamanan — 60fps GPU Keyframes ── */
+  /* ── Brankas Digital 3D & Pilar Cahaya Volumetrik — 60fps GPU Keyframes ── */
   .vault-ambient-pulse {
     transform-box: fill-box;
     transform-origin: center center;
@@ -311,104 +372,148 @@
     will-change: transform, opacity;
   }
 
-  /* 1. Gembok Holografik (0.0s - 0.35s saat klik) */
-  .vault-shackle-locked {
-    transform: translateY(0px);
-    transition: transform 0.3s ease;
-  }
-  .vault-shackle-opening {
-    animation: vaultShackleOpen 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0s forwards;
-    will-change: transform;
-  }
-  .vault-shackle-cycle {
-    animation: vaultShackleCycle6s 6s ease-in-out infinite;
-    will-change: transform;
-  }
-  .vault-padlock-flash {
-    transform-box: fill-box;
-    transform-origin: center center;
-    animation: vaultPadlockFlash 0.35s ease-out 0s forwards;
-    will-change: transform, opacity;
-  }
-
-  /* 2. Roda Pengunci Brankas (0.25s - 0.85s saat klik, + putaran pada siklus 6s) */
+  /* 1. Roda Pengunci Brankas (0.0s - 0.55s berputar tegas 360deg + kilatan mekanis, & siklus 7s) */
   .vault-wheel-idle {
     transform-box: view-box;
-    transform-origin: 175px 168px;
+    transform-origin: 190px 133px;
     transform: rotate(0deg);
   }
   .vault-wheel-opening {
     transform-box: view-box;
-    transform-origin: 175px 168px;
-    animation: vaultWheelSpinOpen 0.6s cubic-bezier(0.32, 0.08, 0.24, 1) 0.25s forwards;
+    transform-origin: 190px 133px;
+    animation: vaultWheelSpinOpen 0.65s cubic-bezier(0.25, 0.1, 0.25, 1) 0s forwards;
     will-change: transform;
   }
   .vault-wheel-cycle {
     transform-box: view-box;
-    transform-origin: 175px 168px;
-    animation: vaultWheelCycle6s 6s ease-in-out infinite;
+    transform-origin: 190px 133px;
+    animation: vaultWheelCycle7s 7s ease-in-out infinite;
     will-change: transform;
   }
+  .vault-wheel-flash-opening {
+    transform-box: view-box;
+    transform-origin: 190px 133px;
+    animation: vaultWheelFlash 0.65s ease-out 0s forwards;
+    will-change: transform, opacity;
+  }
 
-  /* 3. Pintu Brankas 3D Berengsel (0.60s - 1.35s saat klik, + siklus buka-tutup 6s) */
+  /* 2. Pintu Brankas 3D Berengsel Kiri (0.48s - 1.33s berayun halus lebar ke kiri depan, & siklus 7s) */
   .vault-door-closed {
     transform-box: view-box;
-    transform-origin: 104px 168px;
+    transform-origin: 126px 133px;
     transform: scaleX(1) skewY(0deg);
   }
   .vault-door-opening {
     transform-box: view-box;
-    transform-origin: 104px 168px;
-    animation: vaultDoorSwingOpen 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.6s forwards;
+    transform-origin: 126px 133px;
+    animation: vaultDoorSwingOpenLeft 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.48s forwards;
     will-change: transform;
   }
   .vault-door-cycle {
     transform-box: view-box;
-    transform-origin: 104px 168px;
-    animation: vaultDoorCycle6s 6s ease-in-out infinite;
+    transform-origin: 126px 133px;
+    animation: vaultDoorCycleLeft7s 7s ease-in-out infinite;
     will-change: transform;
   }
 
-  /* 4. Berkas Cahaya Volumetrik Emas (0.85s - 1.50s saat klik, sinkron dengan siklus 6s) */
+  /* Kilau emas permukaan dalam daun pintu saat terbuka melewati 90deg */
+  .vault-door-innerglow-opening {
+    opacity: 0;
+    animation: vaultDoorInnerGlowOpen 0.85s ease-out 0.48s forwards;
+    will-change: opacity;
+  }
+  .vault-door-innerglow-cycle {
+    animation: vaultDoorInnerGlowCycle7s 7s ease-in-out infinite;
+    will-change: opacity;
+  }
+
+  /* 3. Ledakan Pilar Cahaya Volumetrik / God Rays (0.72s - 1.62s & sinkron siklus 7s) */
   .vault-rays-closed {
     opacity: 0;
     transform-box: view-box;
-    transform-origin: 148px 168px;
+    transform-origin: 190px 156px;
     transform: scale(0.84);
   }
   .vault-rays-opening {
     opacity: 0;
     transform-box: view-box;
-    transform-origin: 148px 168px;
-    animation: vaultRaysRadiateOpen 0.65s ease-out 0.85s forwards;
+    transform-origin: 190px 156px;
+    animation: vaultGodRaysBurst 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.72s forwards;
     will-change: transform, opacity;
   }
   .vault-rays-cycle {
     transform-box: view-box;
-    transform-origin: 148px 168px;
-    animation: vaultRaysCycle6s 6s ease-in-out infinite;
+    transform-origin: 190px 156px;
+    animation: vaultGodRaysCycle7s 7s ease-in-out infinite;
     will-change: transform, opacity;
   }
 
-  /* 5. Dokumen Arsip Melayang Halus di Dalam Brankas */
-  .vault-doc-float-a {
-    animation: vaultDocFloatA 3.6s ease-in-out infinite;
+  /* Kilau Lensa (Lens Flare) di celah pintu brankas */
+  .vault-flare-opening {
+    opacity: 0;
+    transform-box: view-box;
+    transform-origin: 136px 132px;
+    animation: vaultFlareBurst 0.9s ease-out 0.72s forwards;
+    will-change: transform, opacity;
+  }
+  .vault-flare-cycle {
+    transform-box: view-box;
+    transform-origin: 136px 132px;
+    animation: vaultFlareCycle7s 7s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+
+  /* 4. Dokumen Ber-Pita SIDATA Melayang & Kilau Cahaya Menyapu Pita */
+  .vault-doc-closed {
+    opacity: 0;
+    transform: translateY(4px) scale(0.95);
+    transform-box: view-box;
+    transform-origin: 191px 138px;
+  }
+  .vault-doc-opening {
+    opacity: 0;
+    transform-box: view-box;
+    transform-origin: 191px 138px;
+    animation: vaultDocReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.68s forwards;
+    will-change: transform, opacity;
+  }
+  .vault-doc-cycle {
+    transform-box: view-box;
+    transform-origin: 191px 138px;
+    animation: vaultDocFloatHero 3.6s ease-in-out infinite;
     will-change: transform;
   }
-  .vault-doc-float-b {
-    animation: vaultDocFloatB 3.2s ease-in-out infinite;
+  .vault-ribbon-shimmer {
+    animation: vaultRibbonShimmer 3.2s ease-in-out infinite;
     will-change: transform;
   }
-  .vault-doc-float-c {
-    animation: vaultDocFloatC 3.9s ease-in-out infinite;
+  .vault-slip-float-1 {
+    animation: vaultDocFloatA 3.1s ease-in-out infinite;
+    will-change: transform;
+  }
+  .vault-slip-float-2 {
+    animation: vaultDocFloatB 3.7s ease-in-out infinite;
     will-change: transform;
   }
 
-  /* 6. Partikel Percikan Emas Naik & Berkedip Ringan */
+  /* 5. Partikel Debu Emas & Bintang Berkedip Ringan */
   .vault-spark-particle {
     transform-box: fill-box;
     transform-origin: center center;
     animation: vaultSparkRise 3.6s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+  .vault-star-twinkle {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: vaultStarTwinkle 2.6s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+  .vault-star-twinkle-delay {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: vaultStarTwinkle 3.1s ease-in-out infinite;
+    animation-delay: -1.3s;
     will-change: transform, opacity;
   }
 
@@ -457,20 +562,8 @@
 }
 
 @keyframes vaultAmbientPulse {
-  0%, 100% { opacity: 0.76; transform: scale(0.96); }
+  0%, 100% { opacity: 0.78; transform: scale(0.96); }
   50% { opacity: 1; transform: scale(1.06); }
-}
-
-@keyframes vaultShackleOpen {
-  0% { transform: translateY(0px); }
-  65% { transform: translateY(-9px); }
-  100% { transform: translateY(-8px); }
-}
-
-@keyframes vaultPadlockFlash {
-  0% { opacity: 0; transform: scale(0.5); }
-  35% { opacity: 0.95; transform: scale(1.22); }
-  100% { opacity: 0; transform: scale(1.55); }
 }
 
 @keyframes vaultWheelSpinOpen {
@@ -478,42 +571,81 @@
   100% { transform: rotate(360deg); }
 }
 
-@keyframes vaultDoorSwingOpen {
+@keyframes vaultWheelFlash {
+  0% { opacity: 0; transform: scale(0.6); }
+  32% { opacity: 0.9; transform: scale(1.18); }
+  100% { opacity: 0; transform: scale(1.48); }
+}
+
+/* Daun pintu berengsel kiri (x=128) berayun tegas membuka lebar ke kiri depan */
+@keyframes vaultDoorSwingOpenLeft {
   0% { transform: scaleX(1) skewY(0deg); }
-  45% { transform: scaleX(0.32) skewY(11deg); }
-  100% { transform: scaleX(-0.28) skewY(14deg); }
+  42% { transform: scaleX(0.18) skewY(8deg); }
+  100% { transform: scaleX(-0.44) skewY(7deg); }
 }
 
-@keyframes vaultRaysRadiateOpen {
-  0% { opacity: 0; transform: scale(0.84); }
-  55% { opacity: 0.96; transform: scale(1.03); }
-  100% { opacity: 0.92; transform: scale(1); }
+@keyframes vaultDoorInnerGlowOpen {
+  0%, 42% { opacity: 0; }
+  72%, 100% { opacity: 0.72; }
 }
 
-/* Siklus Idle 6 Detik: dimulai dari posisi TERBUKA agar mulus tanpa lompatan dari fase opening */
-@keyframes vaultDoorCycle6s {
-  0%, 28% { transform: scaleX(-0.28) skewY(14deg); }
-  46%, 60% { transform: scaleX(1) skewY(0deg); }
-  78%, 100% { transform: scaleX(-0.28) skewY(14deg); }
+@keyframes vaultGodRaysBurst {
+  0% { opacity: 0; transform: scale(0.82); }
+  50% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0.94; transform: scale(1); }
 }
 
-@keyframes vaultWheelCycle6s {
-  0%, 45% { transform: rotate(0deg); }
-  52% { transform: rotate(-180deg); }
-  61% { transform: rotate(180deg); }
-  64%, 100% { transform: rotate(180deg); }
+@keyframes vaultFlareBurst {
+  0% { opacity: 0; transform: scale(0.4) rotate(0deg); }
+  45% { opacity: 1; transform: scale(1.22) rotate(35deg); }
+  100% { opacity: 0.85; transform: scale(1) rotate(45deg); }
 }
 
-@keyframes vaultRaysCycle6s {
-  0%, 28% { opacity: 0.92; transform: scale(1); }
-  44%, 62% { opacity: 0.04; transform: scale(0.84); }
-  78%, 100% { opacity: 0.92; transform: scale(1); }
+@keyframes vaultDocReveal {
+  0% { opacity: 0; transform: translateY(8px) scale(0.94); }
+  100% { opacity: 1; transform: translateY(0px) scale(1); }
 }
 
-@keyframes vaultShackleCycle6s {
-  0%, 34% { transform: translateY(-8px); }
-  48%, 58% { transform: translateY(0px); }
-  68%, 100% { transform: translateY(-8px); }
+/* Siklus Berulang 7 Detik (dimulai dari TERBUKA agar mulus tanpa lompatan dari fase opening) */
+@keyframes vaultDoorCycleLeft7s {
+  0%, 34% { transform: scaleX(-0.44) skewY(7deg); }
+  50%, 64% { transform: scaleX(1) skewY(0deg); }
+  80%, 100% { transform: scaleX(-0.44) skewY(7deg); }
+}
+
+@keyframes vaultDoorInnerGlowCycle7s {
+  0%, 36% { opacity: 0.72; }
+  46%, 68% { opacity: 0; }
+  78%, 100% { opacity: 0.72; }
+}
+
+@keyframes vaultWheelCycle7s {
+  0%, 49% { transform: rotate(0deg); }
+  56% { transform: rotate(-180deg); }
+  65% { transform: rotate(180deg); }
+  68%, 100% { transform: rotate(180deg); }
+}
+
+@keyframes vaultGodRaysCycle7s {
+  0%, 34% { opacity: 0.94; transform: scale(1); }
+  48%, 66% { opacity: 0.1; transform: scale(0.86); }
+  80%, 100% { opacity: 0.94; transform: scale(1); }
+}
+
+@keyframes vaultFlareCycle7s {
+  0%, 34% { opacity: 0.85; transform: scale(1) rotate(45deg); }
+  46%, 68% { opacity: 0; transform: scale(0.45) rotate(0deg); }
+  80%, 100% { opacity: 0.85; transform: scale(1) rotate(45deg); }
+}
+
+@keyframes vaultDocFloatHero {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes vaultRibbonShimmer {
+  0% { transform: translateX(-30px) skewX(-22deg); }
+  55%, 100% { transform: translateX(190px) skewX(-22deg); }
 }
 
 @keyframes vaultDocFloatA {
@@ -521,48 +653,63 @@
   50% { transform: translateY(-5px); }
 }
 @keyframes vaultDocFloatB {
-  0%, 100% { transform: translateY(-2px); }
-  50% { transform: translateY(-9px); }
-}
-@keyframes vaultDocFloatC {
-  0%, 100% { transform: translateY(0px); }
+  0%, 100% { transform: translateY(-1px); }
   50% { transform: translateY(-6px); }
 }
 
 @keyframes vaultSparkRise {
   0% { opacity: 0; transform: translate3d(0px, 8px, 0px) scale(0.6); }
-  25% { opacity: 0.92; transform: translate3d(2px, -8px, 0px) scale(1.1); }
-  65% { opacity: 0.72; transform: translate3d(-2px, -28px, 0px) scale(0.9); }
-  100% { opacity: 0; transform: translate3d(1px, -46px, 0px) scale(0.45); }
+  25% { opacity: 0.92; transform: translate3d(3px, -8px, 0px) scale(1.1); }
+  65% { opacity: 0.72; transform: translate3d(6px, -26px, 0px) scale(0.9); }
+  100% { opacity: 0; transform: translate3d(9px, -44px, 0px) scale(0.45); }
+}
+
+@keyframes vaultStarTwinkle {
+  0%, 100% { opacity: 0.32; transform: scale(0.75); }
+  50% { opacity: 1; transform: scale(1.22); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .vault-ambient-pulse,
-  .vault-shackle-opening,
-  .vault-shackle-cycle,
-  .vault-padlock-flash,
   .vault-wheel-opening,
   .vault-wheel-cycle,
+  .vault-wheel-flash-opening,
   .vault-door-opening,
   .vault-door-cycle,
+  .vault-door-innerglow-opening,
+  .vault-door-innerglow-cycle,
   .vault-rays-opening,
   .vault-rays-cycle,
-  .vault-doc-float-a,
-  .vault-doc-float-b,
-  .vault-doc-float-c,
+  .vault-flare-opening,
+  .vault-flare-cycle,
+  .vault-doc-opening,
+  .vault-doc-cycle,
+  .vault-ribbon-shimmer,
+  .vault-slip-float-1,
+  .vault-slip-float-2,
   .vault-spark-particle,
+  .vault-star-twinkle,
+  .vault-star-twinkle-delay,
   .animate-login-shake {
     animation: none !important;
   }
   .vault-door-cycle {
-    transform: scaleX(-0.28) skewY(14deg);
+    transform: scaleX(-0.44) skewY(7deg);
+  }
+  .vault-door-innerglow-cycle {
+    opacity: 0.72;
   }
   .vault-rays-cycle {
-    opacity: 0.86;
+    opacity: 0.88;
     transform: scale(1);
   }
-  .vault-shackle-cycle {
-    transform: translateY(-8px);
+  .vault-flare-cycle {
+    opacity: 0.75;
+    transform: scale(1) rotate(45deg);
+  }
+  .vault-doc-cycle {
+    opacity: 1;
+    transform: translateY(0px);
   }
 }
 

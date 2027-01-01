@@ -30,43 +30,23 @@ const LOGIN_TIMEOUT_MS = 25000;
 const LOGIN_TIMEOUT = '__LOGIN_TIMEOUT__';
 
 /**
- * Memastikan subjudul seperti "Sistem Informasi Dokumen & Arsip Pertanahan"
- * terbagi rapi menjadi 2 baris ("Sistem Informasi Dokumen" / "& Arsip Pertanahan")
- * seperti pada acuan desain, tanpa mengubah teks yang tersimpan di Identitas Aplikasi.
+ * Memastikan sub-judul di bawah 'Selamat Datang' pada panel login putih selalu
+ * tampil rapi sebagai 'Kantor Pertanahan Kab. Bima' (mengacu Gambar 1) atau versi
+ * Title Case dari nama instansi singkat yang tersimpan di Identitas Aplikasi.
  */
-function renderFormattedSubtitle(text: string) {
-  const ampIdx = text.indexOf(' & ');
-  if (ampIdx >= 14 && text.length - ampIdx >= 8) {
-    const line1 = text.slice(0, ampIdx).trim();
-    const line2 = `& ${text.slice(ampIdx + 3).trim()}`;
-    return (
-      <>
-        <span className="sm:whitespace-nowrap">{line1}</span>{' '}
-        <br />
-        <span>{line2}</span>
-      </>
-    );
+function formatFormSubtitle(institutionShort: string): string {
+  const cleaned = institutionShort.trim();
+  if (!cleaned) return 'Kantor Pertanahan Kab. Bima';
+  if (/^kantor\s+pertanahan\s+(?:kab\.?|kabupaten)\s+bima$/i.test(cleaned)) {
+    return 'Kantor Pertanahan Kab. Bima';
   }
-  return text;
-}
-
-/**
- * Memastikan nama instansi singkat seperti "KANTOR PERTANAHAN KABUPATEN BIMA"
- * atau "KANTOR PERTANAHAN KAB. BIMA" terbagi rapi menjadi 2 baris seimbang
- * ("KANTOR PERTANAHAN" / "KABUPATEN BIMA") tanpa meninggalkan kata "BIMA" sendirian.
- */
-function renderFormattedInstitution(text: string) {
-  const match = /^(.{10,}?)\s+((?:KABUPATEN|KAB\.?|KOTA)\s+.+)$/i.exec(text.trim());
-  if (match) {
-    return (
-      <>
-        <span>{match[1]}</span>{' '}
-        <br />
-        <span>{match[2]}</span>
-      </>
-    );
-  }
-  return text;
+  return cleaned
+    .split(/\s+/)
+    .map((word) => {
+      if (/^(BPN|ATR|ATR\/BPN|RI|DKI|NTB|NTT)$/i.test(word)) return word.toUpperCase();
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(' ');
 }
 
 /**
@@ -191,17 +171,17 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
 
     setVaultStage('opening');
 
-    // Detik ke-1.2: panel hijau menyusut mulus (50% desktop / header ringkas mobile) & form login masuk
+    // Detik ke-0.95: kontainer mulai memekar sangat halus (450px -> 940px selama 1.35s) selaras ayunan pintu brankas
     revealTimerRef.current = setTimeout(() => {
       if (!mountedRef.current) return;
       setIsSplitRevealed(true);
-    }, 1200);
+    }, 950);
 
-    // Detik ke-1.5: urutan pembukaan brankas selesai -> masuk siklus idle buka-tutup 6 detik
+    // Detik ke-1.65: urutan pembukaan brankas selesai -> masuk siklus buka-tutup 7 detik yang tenang
     idleTimerRef.current = setTimeout(() => {
       if (!mountedRef.current) return;
       setVaultStage('revealed');
-    }, 1500);
+    }, 1650);
   };
 
   const triggerError = (msg: string) => {
@@ -293,118 +273,139 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
   };
 
   return (
-    <div
-      className={`login-bg relative overflow-x-hidden min-h-[100dvh] w-full flex items-center justify-center transition-[padding] duration-700 vault-split-ease ${
-        isSplitRevealed ? 'p-3 sm:p-5 md:p-6 lg:p-8' : 'p-0 md:p-6 lg:p-8'
-      }`}
-    >
+    <div className="login-bg relative overflow-x-hidden min-h-[100dvh] w-full flex items-center justify-center p-3.5 sm:p-6 lg:p-8">
       {/* Latar Belakang Geometris Arsitektural */}
       <LoginBlueprintBackdrop />
 
-      {/* Kartu Utama 2-Tahap: Tahap 1 Splash (100% panel hijau) -> Tahap 2 Split-Screen 50/50 (desktop) & vertikal ringkas (mobile) */}
+      {/* Kartu Utama 2-Tahap: selalu w-full agar CSS max-width berinterpolasi mulus 450px -> 940px tanpa patah */}
       <main
-        className={`relative z-10 w-full mx-auto animate-fade-in transition-[max-width] duration-700 vault-split-ease ${
+        data-testid="login-card-container"
+        className={`relative z-10 mx-auto w-full animate-fade-in transition-[max-width] duration-[1350ms] vault-split-ease will-change-[max-width] ${
           isSplitRevealed
-            ? 'max-w-[440px] sm:max-w-[500px] md:max-w-[880px] lg:max-w-[920px]'
-            : 'max-w-none md:max-w-[880px] lg:max-w-[920px]'
+            ? 'max-w-[450px] sm:max-w-[500px] md:max-w-[940px]'
+            : 'max-w-[450px]'
         }`}
       >
         <div
           data-login-stage={isSplitRevealed ? 'revealed' : vaultStage}
-          className={`overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border-slate-200/70 dark:border-emerald-950/60 flex flex-col md:flex-row items-stretch transition-[border-radius] duration-700 vault-split-ease ${
-            isSplitRevealed
-              ? 'rounded-2xl border md:min-h-[540px]'
-              : 'rounded-none md:rounded-2xl md:border md:min-h-[560px]'
+          className={`rounded-2xl overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border border-slate-200/70 dark:border-emerald-950/60 flex flex-col md:flex-row items-stretch transition-[min-height] duration-[1350ms] vault-split-ease ${
+            isSplitRevealed ? 'md:min-h-[496px]' : 'md:min-h-[546px]'
           }`}
         >
-          {/* ── PANEL KIRI: Brankas Digital 3D & Segel Keamanan (Tahap 1: 100%, Tahap 2: 50% desktop / header ringkas mobile) ── */}
+          {/* ── PANEL KIRI: Brankas 3D Hijau-Emas & Pita SIDATA (Tahap 1: 450px ringkas, Tahap 2: 50% kiri desktop / header ringkas mobile) ── */}
           <section
             data-testid="login-vault-panel"
-            className={`login-hero-atr relative overflow-hidden flex flex-col justify-between shrink-0 transition-[width,padding,min-height] duration-700 vault-split-ease ${
+            className={`login-hero-atr relative overflow-hidden flex flex-col items-center justify-center shrink-0 transition-[width,padding] duration-[1350ms] vault-split-ease ${
               isSplitRevealed
-                ? 'w-full md:w-1/2 min-h-0 md:min-h-[540px] px-5 py-7 md:px-8 md:py-7'
-                : 'w-full md:w-full min-h-[100dvh] md:min-h-[560px] px-6 py-8 md:px-10 md:py-8'
+                ? 'w-full md:w-1/2 px-5 py-6 md:px-6 md:py-6'
+                : 'w-full md:w-full px-6 pt-10 pb-8 sm:px-7 sm:pt-11 sm:pb-9'
             }`}
           >
-            {/* Zona Atas (~60% tinggi panel): Ilustrasi Brankas Digital 3D & Segel Keamanan rata tengah */}
-            <div
-              className={`relative z-10 flex items-center justify-center transition-[padding,flex] duration-700 vault-split-ease ${
-                isSplitRevealed
-                  ? 'flex-none md:flex-[6] pt-0 px-2 pb-2.5 md:pt-4 md:px-6 md:pb-2'
-                  : 'flex-[6] pt-6 px-6 pb-3 md:pt-6 md:px-6 md:pb-2'
+            {/* Sorotan Cahaya Volumetrik Atas (menyatu langsung dari tepi paling atas kartu persis Gambar 1 & 2) */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 460 280"
+              preserveAspectRatio="none"
+              className={`pointer-events-none select-none absolute inset-x-0 top-0 w-full h-[64%] transition-opacity duration-700 ${
+                vaultStage === 'splash' ? 'opacity-70' : 'opacity-100'
               }`}
             >
-              <ArchiveVaultAnimation stage={vaultStage} compact={isSplitRevealed} />
+              <defs>
+                <linearGradient id="panelTopGodRay" x1="230" y1="0" x2="230" y2="270" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#fff7d1" stopOpacity="0.62" />
+                  <stop offset="42%" stopColor="#f6c752" stopOpacity="0.26" />
+                  <stop offset="82%" stopColor="#d99418" stopOpacity="0.06" />
+                  <stop offset="100%" stopColor="#d99418" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <polygon points="172,0 288,0 356,260 104,260" fill="url(#panelTopGodRay)" />
+              <polygon points="44,0 132,0 202,240 136,240" fill="url(#panelTopGodRay)" opacity="0.65" />
+              <polygon points="328,0 416,0 324,240 258,240" fill="url(#panelTopGodRay)" opacity="0.65" />
+            </svg>
+
+            {/* Ilustrasi Brankas 3D Hijau-Emas rata tengah */}
+            <div className="relative z-10 w-full flex items-center justify-center">
+              <ArchiveVaultAnimation
+                stage={vaultStage}
+                compact={isSplitRevealed}
+                appName={identity.appName}
+              />
             </div>
 
-            {/* Zona Bawah (~40% tinggi panel): Tipografi Dinamis Rata Tengah + Tombol Akses Sistem Arsip */}
-            <div
-              className={`relative z-10 flex flex-col items-center justify-center text-center transition-[flex,padding] duration-700 vault-split-ease ${
-                isSplitRevealed
-                  ? 'flex-none md:flex-[4] pt-1 md:pt-2'
-                  : 'flex-[4] pt-2 pb-4 md:pb-2'
-              }`}
-            >
+            {/* Tipografi Rata Tengah Persis Gambar 1 (setelah masuk) & Gambar 2 (tampilan awal) */}
+            <div className="relative z-10 w-full mt-[6px] flex flex-col items-center text-center">
               <h1
-                className={`font-extrabold text-white tracking-[0.04em] leading-none drop-shadow-[0_4px_20px_rgba(255,244,196,0.28)] transition-[font-size] duration-500 ${
+                className={`sidata-wordmark uppercase transition-[font-size] duration-500 ${
                   isSplitRevealed
-                    ? 'text-[22px] sm:text-[26px] md:text-[34px]'
-                    : 'text-[30px] sm:text-[36px] md:text-[40px]'
+                    ? 'text-[1.68rem] sm:text-[1.88rem] md:text-[2rem]'
+                    : 'text-[1.95rem] sm:text-[2.2rem]'
                 }`}
               >
                 {identity.appName}
               </h1>
 
               <p
-                className={`mt-2 font-semibold text-white/95 leading-[1.4] max-w-[340px] transition-[font-size] duration-500 ${
+                className={`font-semibold tracking-[-0.01em] text-white leading-[1.3] sm:whitespace-nowrap drop-shadow-[0_1px_5px_rgba(0,0,0,0.24)] ${
                   isSplitRevealed
-                    ? 'text-[12.5px] sm:text-[13.5px] md:text-[15px]'
-                    : 'text-[14px] sm:text-[15.5px] md:text-[16px]'
+                    ? 'mt-[4px] text-[0.74rem] min-[400px]:text-[0.8rem] sm:text-[0.85rem]'
+                    : 'mt-[5px] text-[0.76rem] min-[400px]:text-[0.84rem] sm:text-[0.92rem]'
                 }`}
               >
-                {renderFormattedSubtitle(identity.appSubtitle)}
+                {identity.appSubtitle}
               </p>
 
               <p
-                className={`mt-1.5 font-semibold tracking-[0.08em] text-[#e6cf8b] uppercase leading-[1.45] ${
+                className={`mt-[3px] font-normal tracking-[0.045em] text-[#dfcb83] uppercase leading-[1.3] sm:whitespace-nowrap ${
                   isSplitRevealed
-                    ? 'text-[10px] sm:text-[10.5px] md:text-[11.5px]'
-                    : 'text-[11px] sm:text-[11.5px] md:text-[12px]'
+                    ? 'text-[0.64rem] sm:text-[0.71rem]'
+                    : 'text-[0.66rem] sm:text-[0.75rem]'
                 }`}
               >
-                {renderFormattedInstitution(identity.institutionShort)}
+                {identity.institutionShort}
               </p>
 
-              <p
-                className={`font-medium text-white/75 tracking-[0.01em] transition-[margin] duration-500 ${
+              {/* Garis pemisah horizontal tipis persis di tengah jarak vertikal (simetris atas-bawah) */}
+              <span
+                aria-hidden="true"
+                className={`sidata-divider-line block transition-[margin,width] duration-500 ${
                   isSplitRevealed
-                    ? 'mt-2.5 md:mt-5 text-[10.5px] md:text-[11.5px]'
-                    : 'mt-5 text-[11px] sm:text-[11.5px]'
+                    ? 'my-[11px] w-[86%] max-w-[318px]'
+                    : 'my-[13px] w-[90%] max-w-[346px]'
+                }`}
+              />
+
+              <p
+                className={`font-normal text-[#eaeee9]/85 tracking-[0.005em] leading-[1.35] ${
+                  isSplitRevealed
+                    ? 'text-[0.68rem] sm:text-[0.71rem]'
+                    : 'text-[0.7rem] sm:text-[0.75rem]'
                 }`}
               >
                 {identity.institutionFull}
               </p>
 
-              {/* Tombol Utama Tahap 1: jarak 24px (mt-6) di bawah teks instansi, memudar 0.25s saat diklik */}
-              {!isSplitRevealed && (
-                <div
-                  className={`mt-6 transition-all duration-[250ms] ease-out ${
-                    buttonFading
-                      ? 'opacity-0 scale-95 pointer-events-none'
-                      : 'opacity-100 scale-100'
-                  }`}
+              {/* Tombol Utama Tahap 1: memudar & menutup tinggi secara halus agar teks tidak melonjak saat pindah ke Tahap 2 */}
+              <div
+                aria-hidden={isSplitRevealed || buttonFading}
+                className={`overflow-hidden transition-[max-height,margin,opacity,transform] duration-[550ms] vault-split-ease ${
+                  isSplitRevealed
+                    ? 'max-h-0 mt-0 opacity-0 scale-95 pointer-events-none'
+                    : buttonFading
+                      ? 'max-h-[68px] mt-[20px] opacity-0 scale-95 pointer-events-none'
+                      : 'max-h-[68px] mt-[20px] opacity-100 scale-100'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={handleAccessArchive}
+                  disabled={buttonFading || isSplitRevealed}
+                  tabIndex={isSplitRevealed ? -1 : 0}
+                  className="vault-access-btn inline-flex items-center justify-center gap-2.5 rounded-[9px] px-6 py-2 min-h-[41px] text-[13.5px] font-medium tracking-[0.015em] whitespace-nowrap cursor-pointer"
                 >
-                  <button
-                    type="button"
-                    onClick={handleAccessArchive}
-                    disabled={buttonFading}
-                    className="vault-access-btn inline-flex items-center justify-center gap-2.5 rounded-xl px-7 py-3 min-h-[46px] text-[13.5px] sm:text-[14px] font-semibold tracking-[0.03em] whitespace-nowrap cursor-pointer"
-                  >
-                    <span>Akses Sistem Arsip</span>
-                    <ArrowRight className="w-4 h-4 text-[#fde68a]" />
-                  </button>
-                </div>
-              )}
+                  <span>Akses Sistem Arsip</span>
+                  <ArrowRight className="w-4 h-4 stroke-[1.7] text-[#ebd08c]" />
+                </button>
+              </div>
             </div>
           </section>
 
@@ -412,13 +413,17 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
           <div
             data-testid="login-form-panel-wrapper"
             aria-hidden={!isSplitRevealed}
-            className={`transition-all duration-700 vault-split-ease ${
+            className={`transition-[width,max-height,opacity,transform] duration-[1350ms] vault-split-ease ${
               isSplitRevealed
                 ? 'w-full md:w-1/2 opacity-100 translate-x-0 pointer-events-auto max-h-[960px] md:max-h-none'
-                : 'w-full md:w-0 opacity-0 translate-x-10 pointer-events-none max-h-0 md:max-h-none overflow-hidden'
+                : 'w-full md:w-0 opacity-0 translate-x-6 pointer-events-none max-h-0 md:max-h-none overflow-hidden'
             }`}
           >
-          <section className="bg-white dark:bg-slate-950 px-5 sm:px-8 lg:px-9 py-6 sm:py-8 flex flex-col justify-between h-full w-full md:min-w-[380px]">
+          <section
+            className={`bg-white dark:bg-slate-950 px-5 sm:px-8 lg:px-9 py-6 sm:py-8 flex flex-col justify-between h-full w-full md:min-w-[380px] transition-[opacity,transform] duration-[900ms] ease-out ${
+              isSplitRevealed ? 'opacity-100 translate-x-0 delay-[220ms]' : 'opacity-0 translate-x-4 delay-0'
+            }`}
+          >
             <div className="my-auto w-full max-w-[330px] sm:max-w-[305px] mx-auto">
               {/* Header Form */}
               <div className="text-center mb-5 sm:mb-6">
@@ -426,7 +431,7 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
                   {identity.loginTitle}
                 </h2>
                 <p className="text-[12px] sm:text-[12.5px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
-                  {identity.institutionFull}
+                  {formatFormSubtitle(identity.institutionShort)}
                 </p>
               </div>
 
