@@ -56,6 +56,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 import AuthPage from '@/pages/Auth';
 import { useAuth } from '@/hooks/useAuth';
+import { markSessionExpired } from '@/hooks/useIdleTimeout';
 
 describe('Reliabilitas Login Mobile, Peran Admin Anti-Kedip & Responsivitas', () => {
   beforeEach(() => {
@@ -137,5 +138,17 @@ describe('Reliabilitas Login Mobile, Peran Admin Anti-Kedip & Responsivitas', ()
     await act(async () => {
       resolveLogin();
     });
+  });
+
+  it('saat sesi berakhir karena idle, AuthPage langsung menampilkan Tahap 2 agar pesan peringatan langsung terbaca', () => {
+    markSessionExpired();
+    render(<AuthPage onSignIn={vi.fn().mockResolvedValue(null)} />);
+
+    const formWrapper = screen.getByTestId('login-form-panel-wrapper');
+    expect(formWrapper.className).toContain('opacity-100');
+    expect(formWrapper).toHaveAttribute('aria-hidden', 'false');
+    expect(
+      screen.getByText('Sesi berakhir karena tidak ada aktivitas, silakan login kembali')
+    ).toBeInTheDocument();
   });
 });

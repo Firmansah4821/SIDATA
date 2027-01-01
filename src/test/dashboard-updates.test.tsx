@@ -57,7 +57,7 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     unmount();
 
     render(<AuthPage onSignIn={vi.fn().mockResolvedValue(null)} />);
-    expect(screen.queryByText('SIDATA BIMA')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'SIDATA BIMA' })).toBeInTheDocument();
     expect(screen.getByText('Portal Arsip Pertanahan Digital')).toBeInTheDocument();
     expect(screen.getByText('BPN KABUPATEN BIMA')).toBeInTheDocument();
     expect(screen.getByText('Masuk Portal')).toBeInTheDocument();
@@ -84,9 +84,7 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
     const { unmount: unmountAuthOff } = render(
       <AuthPage onSignIn={vi.fn().mockResolvedValue(null)} />
     );
-    expect(
-      screen.queryByRole('button', { name: /Masuk Cepat \(Operator\)/i })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Masuk Cepat \(Operator\)/i)).not.toBeInTheDocument();
     unmountAuthOff();
 
     // Klik ON -> tombol tampil & langsung memanggil onQuickOperatorSignIn tanpa mengisi form password
@@ -94,16 +92,18 @@ describe('SIDATA Dashboard & App Identity Updates', () => {
 
     const onSignIn = vi.fn().mockResolvedValue(null);
     const onQuickOperatorSignIn = vi.fn().mockResolvedValue(null);
-    render(<AuthPage onSignIn={onSignIn} onQuickOperatorSignIn={onQuickOperatorSignIn} />);
+    const { container } = render(
+      <AuthPage onSignIn={onSignIn} onQuickOperatorSignIn={onQuickOperatorSignIn} />
+    );
 
-    const quickBtn = screen.getByRole('button', { name: /Masuk Cepat \(Operator\)/i });
+    const quickBtn = screen.getByText(/Masuk Cepat \(Operator\)/i).closest('button')!;
     expect(quickBtn).toBeInTheDocument();
     fireEvent.click(quickBtn);
 
     await waitFor(() => expect(onQuickOperatorSignIn).toHaveBeenCalledTimes(1));
     expect(onSignIn).not.toHaveBeenCalled();
-    expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('');
-    expect((screen.getByLabelText('Kata Sandi') as HTMLInputElement).value).toBe('');
+    expect((container.querySelector('#login-username') as HTMLInputElement).value).toBe('');
+    expect((container.querySelector('#login-password') as HTMLInputElement).value).toBe('');
 
     await resetAppIdentity();
   });

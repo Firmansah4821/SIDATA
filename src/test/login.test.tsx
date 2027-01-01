@@ -73,21 +73,64 @@ const resetState = () => {
 };
 
 // ── Halaman login (AuthPage) ─────────────────────────────────────────────
-describe('AuthPage — tampilan split-screen, validasi & pesan', () => {
+describe('AuthPage — 2-tahap Brankas Digital, split-screen, validasi & pesan', () => {
   const fillForm = (container: HTMLElement) => {
     fireEvent.change(container.querySelector('#login-username')!, { target: { value: 'bima' } });
     fireEvent.change(container.querySelector('#login-password')!, { target: { value: 'rahasia123' } });
   };
 
-  it('tidak menampilkan dropdown pilih peran dan menampilkan elemen split-screen ATR/BPN tanpa teks SIDATA besar', () => {
-    const { container } = render(<AuthPage onSignIn={vi.fn()} />);
-    expect(container.querySelector('#login-role')).toBeNull();
-    expect(screen.getByText('Selamat Datang')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'SIDATA' })).not.toBeInTheDocument();
-    expect(screen.getByText('Sistem Informasi Data Pertanahan')).toBeInTheDocument();
-    expect(screen.getByText('KANTOR PERTANAHAN')).toBeInTheDocument();
-    expect(screen.getByText('KABUPATEN BIMA')).toBeInTheDocument();
-    expect(screen.getByText('Masuk Cepat (Operator)')).toBeInTheDocument();
+  it('Tahap 1 menampilkan splash panel hijau penuh dengan tombol Akses Sistem Arsip, judul dinamis & form kanan tersembunyi, lalu Tahap 2 membuka split-screen tepat pada 1.2s dan masuk loop 6s pada 1.5s', () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<AuthPage onSignIn={vi.fn()} />);
+
+      // Tahap 1 (Initial Splash Screen)
+      expect(container.querySelector('#login-role')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'SIDATA' })).toBeInTheDocument();
+      expect(screen.getByText('Sistem Informasi Data Pertanahan')).toBeInTheDocument();
+      expect(screen.getByText('KANTOR PERTANAHAN')).toBeInTheDocument();
+      expect(screen.getByText('KABUPATEN BIMA')).toBeInTheDocument();
+
+      const vaultPanel = screen.getByTestId('login-vault-panel');
+      const formWrapper = screen.getByTestId('login-form-panel-wrapper');
+      expect(vaultPanel.className).toContain('md:w-full');
+      expect(formWrapper.className).toContain('opacity-0');
+      expect(formWrapper.className).toContain('pointer-events-none');
+      expect(formWrapper).toHaveAttribute('aria-hidden', 'true');
+
+      const accessBtn = screen.getByRole('button', { name: /Akses Sistem Arsip/i });
+      expect(accessBtn).toBeInTheDocument();
+
+      // Klik tombol Akses Sistem Arsip -> masuk fase opening (1.5s)
+      fireEvent.click(accessBtn);
+      expect(container.querySelector('[data-vault-stage="opening"]')).not.toBeNull();
+
+      // Sebelum 1.2s form masih tersembunyi
+      act(() => {
+        vi.advanceTimersByTime(1100);
+      });
+      expect(formWrapper.className).toContain('opacity-0');
+
+      // Detik ke-1.2: panel hijau menyusut ke 50% desktop / header ringkas mobile & form login tampil
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(vaultPanel.className).toContain('md:w-1/2');
+      expect(vaultPanel.className).toContain('px-5 py-7');
+      expect(formWrapper.className).toContain('opacity-100');
+      expect(formWrapper.className).toContain('pointer-events-auto');
+      expect(formWrapper).toHaveAttribute('aria-hidden', 'false');
+      expect(screen.getByText('Selamat Datang')).toBeInTheDocument();
+      expect(screen.getByText('Masuk Cepat (Operator)')).toBeInTheDocument();
+
+      // Detik ke-1.5: masuk siklus idle buka-tutup 6 detik
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(container.querySelector('[data-vault-stage="revealed"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('submit kredensial memanggil onSignIn tanpa parameter peran manual', async () => {
@@ -111,7 +154,7 @@ describe('AuthPage — tampilan split-screen, validasi & pesan', () => {
   it('tombol Masuk Cepat (Operator) memanggil onSignIn dengan kredensial operator', async () => {
     const onSignIn = vi.fn().mockResolvedValue(null);
     render(<AuthPage onSignIn={onSignIn} />);
-    fireEvent.click(screen.getByRole('button', { name: /Masuk Cepat \(Operator\)/i }));
+    fireEvent.click(screen.getByText(/Masuk Cepat \(Operator\)/i));
     await waitFor(() => expect(onSignIn).toHaveBeenCalledWith('petugas', 'petugas123'));
   });
 

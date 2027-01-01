@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { consumeSessionExpired } from '@/hooks/useIdleTimeout';
 import { useAppIdentity } from '@/hooks/useAppIdentity';
-import ArchiveVaultAnimation from '@/components/sidata/ArchiveVaultAnimation';
+import ArchiveVaultAnimation, { type VaultStage } from '@/components/sidata/ArchiveVaultAnimation';
+import { playVaultOpenSound } from '@/lib/vault-audio';
 
 interface AuthError {
   message?: string;
@@ -132,7 +133,7 @@ function LoginBlueprintBackdrop() {
 }
 
 export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPageProps) {
-  const { identity, logoSrc } = useAppIdentity();
+  const { identity } = useAppIdentity();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -140,7 +141,15 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
   const [error, setError] = useState('');
   const [shakeCount, setShakeCount] = useState(0);
   const [sessionExpired, setSessionExpired] = useState(false);
+
+  // Alur Interaksi 2 Tahap: Splash (100% panel hijau) -> Opening (1.5s, split di 1.2s) -> Revealed (siklus idle 6s)
+  const [vaultStage, setVaultStage] = useState<VaultStage>('splash');
+  const [isSplitRevealed, setIsSplitRevealed] = useState(false);
+  const [buttonFading, setButtonFading] = useState(false);
+
   const mountedRef = useRef(true);
+  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isLoading = loadingMode !== 'none';
 
@@ -148,13 +157,52 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
     };
   }, []);
 
-  // Pesan auto-logout 15 menit tidak aktif — tampilkan sekali di halaman login.
+  // Pesan auto-logout 15 menit tidak aktif — tampilkan sekali & langsung buka panel form agar pesan terlihat.
   useEffect(() => {
-    if (consumeSessionExpired()) setSessionExpired(true);
+    if (consumeSessionExpired()) {
+      setSessionExpired(true);
+      setButtonFading(true);
+      setIsSplitRevealed(true);
+      setVaultStage('revealed');
+    }
   }, []);
+
+  const handleAccessArchive = () => {
+    if (vaultStage !== 'splash') return;
+
+    playVaultOpenSound();
+    setButtonFading(true);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      setIsSplitRevealed(true);
+      setVaultStage('revealed');
+      return;
+    }
+
+    setVaultStage('opening');
+
+    // Detik ke-1.2: panel hijau menyusut mulus (50% desktop / header ringkas mobile) & form login masuk
+    revealTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current) return;
+      setIsSplitRevealed(true);
+    }, 1200);
+
+    // Detik ke-1.5: urutan pembukaan brankas selesai -> masuk siklus idle buka-tutup 6 detik
+    idleTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current) return;
+      setVaultStage('revealed');
+    }, 1500);
+  };
 
   const triggerError = (msg: string) => {
     if (!mountedRef.current) return;
@@ -245,59 +293,132 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
   };
 
   return (
-    <div className="login-bg relative overflow-x-hidden min-h-[100dvh] w-full flex items-center justify-center p-3 sm:p-6 lg:p-8">
+    <div
+      className={`login-bg relative overflow-x-hidden min-h-[100dvh] w-full flex items-center justify-center transition-[padding] duration-700 vault-split-ease ${
+        isSplitRevealed ? 'p-3 sm:p-5 md:p-6 lg:p-8' : 'p-0 md:p-6 lg:p-8'
+      }`}
+    >
       {/* Latar Belakang Geometris Arsitektural */}
       <LoginBlueprintBackdrop />
 
-      {/* Kartu Utama Split-Screen Modern — responsif di mobile & proporsional di desktop (90% / 100%) */}
-      <main className="relative z-10 w-full max-w-[440px] sm:max-w-[680px] lg:max-w-[820px] mx-auto animate-fade-in">
-        <div className="rounded-2xl overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border border-slate-200/70 dark:border-emerald-950/60 grid grid-cols-1 lg:grid-cols-[1.16fr_0.94fr] lg:min-h-[450px]">
-          {/* ── PANEL KIRI: Identitas Instansi ATR/BPN + Animasi Gerbang Brankas Arsip ── */}
-          <section className="login-hero-atr relative overflow-hidden px-4 sm:pl-8 sm:pr-2 pt-4 sm:pt-7 pb-3.5 sm:pb-5 flex flex-col justify-between min-h-0 lg:min-h-[450px]">
-            {/* Konten Tengah: Kolom Logo & Teks Vertikal (kiri) + Brankas Arsip (kanan) */}
-            <div className="relative z-10 flex-1 flex flex-row items-center justify-between gap-2 sm:gap-0 my-auto py-0.5 sm:py-1">
-              {/* Identitas Instansi Vertikal (tanpa teks SIDATA besar) */}
-              <div className="flex flex-col items-start text-left flex-1 min-w-0 sm:flex-none sm:w-full sm:max-w-[224px] shrink-0">
-                <div className="w-[54px] h-[54px] sm:w-[88px] sm:h-[88px] flex items-center justify-start drop-shadow-[0_12px_24px_rgba(0,0,0,0.34)]">
-                  <img
-                    src={logoSrc}
-                    alt={`Logo ${identity.institutionFull}`}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain object-left"
-                  />
-                </div>
-
-                <p className="text-[12.5px] sm:text-[15.5px] font-bold text-white leading-[1.32] sm:leading-[1.35] tracking-[-0.01em] mt-2.5 sm:mt-3.5">
-                  {renderFormattedSubtitle(identity.appSubtitle)}
-                </p>
-
-                {/* Garis pemisah horizontal tipis bernuansa emas */}
-                <span
-                  aria-hidden="true"
-                  className="block w-full max-w-[160px] sm:max-w-[205px] h-[1px] my-2 sm:my-3 bg-gradient-to-r from-[#d6b85c]/65 via-[#d6b85c]/45 to-transparent"
-                />
-
-                <p className="text-[9px] sm:text-[10.5px] font-medium tracking-[0.085em] sm:tracking-[0.095em] text-[#e4d5a1]/90 uppercase leading-[1.45] sm:leading-[1.55]">
-                  {renderFormattedInstitution(identity.institutionShort)}
-                </p>
-              </div>
-
-              {/* Ilustrasi Hidup Gerbang Brankas Arsip (SVG & CSS Keyframes Murni) */}
-              <div className="w-[116px] sm:w-full sm:max-w-[214px] lg:max-w-[218px] -mr-2 sm:-ml-4 sm:-mr-3 sm:-mt-2 flex items-center justify-center shrink-0">
-                <ArchiveVaultAnimation />
-              </div>
+      {/* Kartu Utama 2-Tahap: Tahap 1 Splash (100% panel hijau) -> Tahap 2 Split-Screen 50/50 (desktop) & vertikal ringkas (mobile) */}
+      <main
+        className={`relative z-10 w-full mx-auto animate-fade-in transition-[max-width] duration-700 vault-split-ease ${
+          isSplitRevealed
+            ? 'max-w-[440px] sm:max-w-[500px] md:max-w-[880px] lg:max-w-[920px]'
+            : 'max-w-none md:max-w-[880px] lg:max-w-[920px]'
+        }`}
+      >
+        <div
+          data-login-stage={isSplitRevealed ? 'revealed' : vaultStage}
+          className={`overflow-hidden bg-white dark:bg-slate-950 shadow-[0_24px_60px_-20px_rgba(6,44,28,0.22)] border-slate-200/70 dark:border-emerald-950/60 flex flex-col md:flex-row items-stretch transition-[border-radius] duration-700 vault-split-ease ${
+            isSplitRevealed
+              ? 'rounded-2xl border md:min-h-[540px]'
+              : 'rounded-none md:rounded-2xl md:border md:min-h-[560px]'
+          }`}
+        >
+          {/* ── PANEL KIRI: Brankas Digital 3D & Segel Keamanan (Tahap 1: 100%, Tahap 2: 50% desktop / header ringkas mobile) ── */}
+          <section
+            data-testid="login-vault-panel"
+            className={`login-hero-atr relative overflow-hidden flex flex-col justify-between shrink-0 transition-[width,padding,min-height] duration-700 vault-split-ease ${
+              isSplitRevealed
+                ? 'w-full md:w-1/2 min-h-0 md:min-h-[540px] px-5 py-7 md:px-8 md:py-7'
+                : 'w-full md:w-full min-h-[100dvh] md:min-h-[560px] px-6 py-8 md:px-10 md:py-8'
+            }`}
+          >
+            {/* Zona Atas (~60% tinggi panel): Ilustrasi Brankas Digital 3D & Segel Keamanan rata tengah */}
+            <div
+              className={`relative z-10 flex items-center justify-center transition-[padding,flex] duration-700 vault-split-ease ${
+                isSplitRevealed
+                  ? 'flex-none md:flex-[6] pt-0 px-2 pb-2.5 md:pt-4 md:px-6 md:pb-2'
+                  : 'flex-[6] pt-6 px-6 pb-3 md:pt-6 md:px-6 md:pb-2'
+              }`}
+            >
+              <ArchiveVaultAnimation stage={vaultStage} compact={isSplitRevealed} />
             </div>
 
-            {/* Footer Kiri Bawah */}
-            <div className="relative z-10 pt-2.5 sm:pt-3 text-left">
-              <p className="text-[10px] sm:text-[11px] font-medium text-white/75 tracking-[0.01em]">
+            {/* Zona Bawah (~40% tinggi panel): Tipografi Dinamis Rata Tengah + Tombol Akses Sistem Arsip */}
+            <div
+              className={`relative z-10 flex flex-col items-center justify-center text-center transition-[flex,padding] duration-700 vault-split-ease ${
+                isSplitRevealed
+                  ? 'flex-none md:flex-[4] pt-1 md:pt-2'
+                  : 'flex-[4] pt-2 pb-4 md:pb-2'
+              }`}
+            >
+              <h1
+                className={`font-extrabold text-white tracking-[0.04em] leading-none drop-shadow-[0_4px_20px_rgba(255,244,196,0.28)] transition-[font-size] duration-500 ${
+                  isSplitRevealed
+                    ? 'text-[22px] sm:text-[26px] md:text-[34px]'
+                    : 'text-[30px] sm:text-[36px] md:text-[40px]'
+                }`}
+              >
+                {identity.appName}
+              </h1>
+
+              <p
+                className={`mt-2 font-semibold text-white/95 leading-[1.4] max-w-[340px] transition-[font-size] duration-500 ${
+                  isSplitRevealed
+                    ? 'text-[12.5px] sm:text-[13.5px] md:text-[15px]'
+                    : 'text-[14px] sm:text-[15.5px] md:text-[16px]'
+                }`}
+              >
+                {renderFormattedSubtitle(identity.appSubtitle)}
+              </p>
+
+              <p
+                className={`mt-1.5 font-semibold tracking-[0.08em] text-[#e6cf8b] uppercase leading-[1.45] ${
+                  isSplitRevealed
+                    ? 'text-[10px] sm:text-[10.5px] md:text-[11.5px]'
+                    : 'text-[11px] sm:text-[11.5px] md:text-[12px]'
+                }`}
+              >
+                {renderFormattedInstitution(identity.institutionShort)}
+              </p>
+
+              <p
+                className={`font-medium text-white/75 tracking-[0.01em] transition-[margin] duration-500 ${
+                  isSplitRevealed
+                    ? 'mt-2.5 md:mt-5 text-[10.5px] md:text-[11.5px]'
+                    : 'mt-5 text-[11px] sm:text-[11.5px]'
+                }`}
+              >
                 {identity.institutionFull}
               </p>
+
+              {/* Tombol Utama Tahap 1: jarak 24px (mt-6) di bawah teks instansi, memudar 0.25s saat diklik */}
+              {!isSplitRevealed && (
+                <div
+                  className={`mt-6 transition-all duration-[250ms] ease-out ${
+                    buttonFading
+                      ? 'opacity-0 scale-95 pointer-events-none'
+                      : 'opacity-100 scale-100'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={handleAccessArchive}
+                    disabled={buttonFading}
+                    className="vault-access-btn inline-flex items-center justify-center gap-2.5 rounded-xl px-7 py-3 min-h-[46px] text-[13.5px] sm:text-[14px] font-semibold tracking-[0.03em] whitespace-nowrap cursor-pointer"
+                  >
+                    <span>Akses Sistem Arsip</span>
+                    <ArrowRight className="w-4 h-4 text-[#fde68a]" />
+                  </button>
+                </div>
+              )}
             </div>
           </section>
 
-          {/* ── PANEL KANAN: Formulir Login Bersih ── */}
-          <section className="bg-white dark:bg-slate-950 px-5 sm:px-8 lg:px-9 py-6 sm:py-8 flex flex-col justify-between">
+          {/* ── PANEL KANAN: Formulir Login Bersih (Struktur DOM & logika autentikasi TIDAK DIUBAH) ── */}
+          <div
+            data-testid="login-form-panel-wrapper"
+            aria-hidden={!isSplitRevealed}
+            className={`transition-all duration-700 vault-split-ease ${
+              isSplitRevealed
+                ? 'w-full md:w-1/2 opacity-100 translate-x-0 pointer-events-auto max-h-[960px] md:max-h-none'
+                : 'w-full md:w-0 opacity-0 translate-x-10 pointer-events-none max-h-0 md:max-h-none overflow-hidden'
+            }`}
+          >
+          <section className="bg-white dark:bg-slate-950 px-5 sm:px-8 lg:px-9 py-6 sm:py-8 flex flex-col justify-between h-full w-full md:min-w-[380px]">
             <div className="my-auto w-full max-w-[330px] sm:max-w-[305px] mx-auto">
               {/* Header Form */}
               <div className="text-center mb-5 sm:mb-6">
@@ -454,6 +575,7 @@ export default function AuthPage({ onSignIn, onQuickOperatorSignIn }: AuthPagePr
               </p>
             </footer>
           </section>
+          </div>
         </div>
       </main>
     </div>
